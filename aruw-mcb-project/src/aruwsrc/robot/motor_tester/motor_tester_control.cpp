@@ -26,8 +26,10 @@
 
 #include "aruwsrc/control/safe_disconnect.hpp"
 #include "aruwsrc/drivers_singleton.hpp"
+#include "aruwsrc/robot/motor_tester/motor_tester_command.hpp"
 #include "aruwsrc/robot/motor_tester/motor_tester_constants.hpp"
 #include "aruwsrc/robot/motor_tester/motor_tester_drivers.hpp"
+#include "aruwsrc/robot/motor_tester/motor_tester_subsystem.hpp"
 #include "aruwsrc/robot/robot_control.hpp"
 
 using namespace aruwsrc::motor_tester;
@@ -45,20 +47,51 @@ driversFunc drivers = DoNotUse_getDrivers;
 namespace motor_tester_control
 {
 
-// motors, subsystems, commands, etc.
+// // motors, subsystems, commands, etc.
+// tap::motor::DjiMotor motor(
+//     drivers(),
+//     tap::motor::MOTOR1,
+//     tap::can::CanBus::CAN_BUS1,
+//     false,
+//     "Motor tester motor");
+// MotorSubsystem motor_tester_subsystem(drivers(), motor, rm3508VelocityPidConfig);
+
+tap::motor::DjiMotor motor2006(
+    drivers(),
+    tap::motor::MOTOR2,
+    tap::can::CanBus::CAN_BUS1,
+    false,
+    "2006 Motor",
+    true,
+    tap::motor::DjiMotorEncoder::GEAR_RATIO_M2006);
+// MotorSubsystem motor_tester_subsystem(drivers(), motor2006, m2006VelocityPidConfig);
+MotorSubsystem motor_tester_subsystem(drivers(), motor2006, motorTesterPositionPidConfig);
+
+//defining commands
+MotorCommand motorLeftVerCommand(
+    drivers(),
+    &motor_tester_subsystem,
+    tap::communication::serial::Remote::Channel::LEFT_VERTICAL,
+    0.5f);
+
 
 // Safe disconnect function
 aruwsrc::control::RemoteSafeDisconnectFunction remoteSafeDisconnectFunction(drivers());
 
-void initializeSubsystems() {}
+void initializeSubsystems() { 
+    motor_tester_subsystem.initialize(); 
+}
 
 void registerSubsystems(Drivers* drivers)
 {
     drivers->commandScheduler.setSafeDisconnectFunction(
         &motor_tester_control::remoteSafeDisconnectFunction);
+    drivers->commandScheduler.registerSubsystem(&motor_tester_subsystem);
 }
 
-void registerIoMappings(Drivers* drivers) {}
+void registerIoMappings(Drivers*) {
+    motor_tester_subsystem.setDefaultCommand(&motorLeftVerCommand); 
+}
 
 }  // namespace motor_tester_control
 

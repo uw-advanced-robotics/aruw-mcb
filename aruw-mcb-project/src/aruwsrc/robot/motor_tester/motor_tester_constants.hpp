@@ -80,6 +80,13 @@ static constexpr aruwsrc::control::agitator::UnjamSpokeAgitatorCommand::Config
         .targetCycleCount = 3,
 };
 
+tap::algorithms::SmoothPidConfig motorTesterPositionPidConfig = {
+    .kp = 3'000.0f,
+    .ki = 0.0f,
+    .kd = 100.0f,
+    .maxICumulative = 0.0f,
+    .maxOutput = tap::motor::DjiMotor::MAX_OUTPUT_C610};
+
 tap::algorithms::SmoothPidConfig m2006VelocityPidConfig = {
     .kp = 50.0f,
     .ki = 0.0f,
