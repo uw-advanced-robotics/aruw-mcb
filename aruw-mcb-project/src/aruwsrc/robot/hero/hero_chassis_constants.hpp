@@ -41,9 +41,9 @@ static constexpr int CAP_BANK_MAX_AVAILABLE_POWER = 50;  // watts
  * Maps max power (in Watts) to max chassis wheel speed (RPM).
  */
 static constexpr modm::Pair<int, float> CHASSIS_POWER_TO_MAX_SPEED_LUT[] = {
-    {1, 200},
-    {2, 250},
-    {100, 375}};
+    {0, 250},
+    {1000, 250},
+};
 
 static const tap::algorithms::transforms::Transform MPU6500_MCB_MOUNTING_TRANSFORM =
     tap::algorithms::transforms::Transform(0.1426, 0.0245, 0, 0, 0, modm::toRadian(180));

@@ -41,12 +41,8 @@ static constexpr int CAP_BANK_MAX_AVAILABLE_POWER = 50;  // watts
  */
 
 static constexpr modm::Pair<int, float> CHASSIS_POWER_TO_MAX_SPEED_LUT[] = {
-    {50, 234},
-    {60, 296},
-    {70, 333},
-    {80, 349},
-    {100, 365},
-    {120, 416},
+    {0, 250},
+    {1000, 250},
 };
 
 static modm::interpolation::Linear<modm::Pair<int, float>> CHASSIS_POWER_TO_SPEED_INTERPOLATOR(
