@@ -133,12 +133,8 @@ private:
 
         switch (firingSystemMechanismID)
         {
-            case tap::communication::serial::RefSerialData::Rx::MechanismID::TURRET_17MM_1:
-                currentHeat = robotData.turret.heat17ID1;
-                nextCost = aruwsrc::constants::HEAT_COST_17MM;
-                break;
-            case tap::communication::serial::RefSerialData::Rx::MechanismID::TURRET_17MM_2:
-                currentHeat = robotData.turret.heat17ID2;
+            case tap::communication::serial::RefSerialData::Rx::MechanismID::TURRET_17MM:
+                currentHeat = robotData.turret.heat17;
                 nextCost = aruwsrc::constants::HEAT_COST_17MM;
                 break;
             case tap::communication::serial::RefSerialData::Rx::MechanismID::TURRET_42MM:
@@ -161,7 +157,7 @@ private:
 
         /// @todo: remove this hardcode/make this system better thought out
         if (firingSystemMechanismID ==
-            tap::communication::serial::RefSerialData::Rx::MechanismID::TURRET_17MM_1)
+            tap::communication::serial::RefSerialData::Rx::MechanismID::TURRET_17MM)
         {
             if (heatRate > heatRateDerivativeTrigger)
             {
@@ -182,7 +178,7 @@ private:
         return predictiveAgitator != nullptr && predictiveFrictionWheels != nullptr &&
                agitatorShotAngle > 0.0f &&
                firingSystemMechanismID ==
-                   tap::communication::serial::RefSerialData::Rx::MechanismID::TURRET_17MM_1;
+                   tap::communication::serial::RefSerialData::Rx::MechanismID::TURRET_17MM;
     }
 
     void updatePredictedHeat(

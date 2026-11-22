@@ -303,7 +303,7 @@ void VisionCoprocessor::logRefereeTelemetry()
     auto& rxData = drivers->refSerial.getRobotData();
 
     telemetry->logSignal("hp", rxData.currentHp);
-    telemetry->logSignal("hu", std::max(rxData.turret.heat17ID1, rxData.turret.heat42));
+    telemetry->logSignal("hu", std::max(rxData.turret.heat17, rxData.turret.heat42));
     telemetry->logSignal("hl", rxData.turret.heatLimit);
     telemetry->logSignal("bs", rxData.turret.bulletSpeed);
     telemetry->logSignal("pb", rxData.chassis.powerBuffer);

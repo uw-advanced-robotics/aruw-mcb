@@ -294,7 +294,7 @@ aruwsrc::control::launcher::RefereeFeedbackFrictionWheelSubsystem<
         wheels,
         aruwsrc::control::launcher::WHEEL_CONFIG,
         aruwsrc::control::launcher::LAUNCH_SPEED_TO_FRICTION_WHEEL_RPM_LUT,
-        tap::communication::serial::RefSerialData::Rx::MechanismID::TURRET_17MM_1,
+        tap::communication::serial::RefSerialData::Rx::MechanismID::TURRET_17MM,
         aruwsrc::control::launcher::LAUNCHER_SPEED_CORRECTION_PID_CONFIG);
 
 CvBallisticsSolver ballisticsSolver(
@@ -593,7 +593,7 @@ MoveUnjamIntegralComprisedCommand rotateAndUnjamAgitator(
 // Unused, causes incosnistent fire rates due to suspected ref delay.
 // RefSystemProjectileLaunchedGovernor refSystemProjectileLaunchedGovernor(
 //     drivers()->refSerial,
-//     tap::communication::serial::RefSerialData::Rx::MechanismID::TURRET_17MM_1);
+//     tap::communication::serial::RefSerialData::Rx::MechanismID::TURRET_17MM);
 
 FrictionWheelsOnGovernor frictionWheelsOnGovernor(frictionWheels);
 
@@ -605,7 +605,7 @@ GovernorLimitedCommand<1> rotateAndUnjamAgitatorWhenFrictionWheelsOn(
 // rotates agitator with heat limiting applied
 HeatLimitGovernor heatLimitGovernor(
     *drivers(),
-    tap::communication::serial::RefSerialData::Rx::MechanismID::TURRET_17MM_1,
+    tap::communication::serial::RefSerialData::Rx::MechanismID::TURRET_17MM,
     constants::HEAT_LIMIT_BUFFER,
     130.0f,
     3.0f,
@@ -628,7 +628,7 @@ aruwsrc::control::launcher::FrictionWheelLutAutotuneCommand<24> launcherLutAutot
     {
         .frictionWheels = &frictionWheels,
         .manualFireCommand = &agitatorManualSpin,
-        .barrelId = tap::communication::serial::RefSerialData::Rx::MechanismID::TURRET_17MM_1,
+        .barrelId = tap::communication::serial::RefSerialData::Rx::MechanismID::TURRET_17MM,
         .numFrictionWheels = 2,
         .startRpm = 3000.0f,
         .endRpm = 8000.0f,
@@ -658,21 +658,14 @@ aruwsrc::control::launcher::FrictionWheelSpinRefLimitedCommand spinFrictionWheel
     &frictionWheels,
     15.0f,
     false,
-    tap::communication::serial::RefSerialData::Rx::MechanismID::TURRET_17MM_1);
+    tap::communication::serial::RefSerialData::Rx::MechanismID::TURRET_17MM);
 
 aruwsrc::control::launcher::FrictionWheelSpinRefLimitedCommand stopFrictionWheels(
     drivers(),
     &frictionWheels,
     0.0f,
     true,
-    tap::communication::serial::RefSerialData::Rx::MechanismID::TURRET_17MM_1);
-
-MultiShotCvCommand multiShotCvCommand(
-    *drivers(),
-    rotateAndUnjamAgitatorWithHeatAndCVLimiting,
-    &manualFireRateReselectionManager,
-    cvOnTargetGovernor,
-    &rotateAgitator);
+    tap::communication::serial::RefSerialData::Rx::MechanismID::TURRET_17MM);
 
 MultiShotCvCommand multiShotCvCommand(
     *drivers(),
