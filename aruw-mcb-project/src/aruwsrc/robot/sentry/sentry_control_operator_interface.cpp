@@ -184,7 +184,7 @@ float SentryControlOperatorInterface::getTurretMajorYawVelocity()
 {
     if (!isTurretControlMode()) return DEFAULT_TURRET_MAJOR_VELOCITY;
 
-    return drivers->remote.getChannel(Remote::Channel::WHEEL);
+    return -drivers->remote.getChannel(Remote::Channel::LEFT_HORIZONTAL);
 }
 
 float SentryControlOperatorInterface::getTurretMinor1YawVelocity()
