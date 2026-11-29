@@ -46,10 +46,8 @@ float CapacitorSelectingSensor::getCurrentMa() const
 float CapacitorSelectingSensor::getVoltageMv() const
 {
     // Always return the real battery bus voltage from 0x1C5 (same reasoning
-    // as getCurrentMa — the Taproot PowerLimiter must see P_battery).
-    if (this->capacitorBank == nullptr || !this->capacitorBank->isOnline()){
-          return 0;
-    }
+    // as getCurrentMa — the Taproot PowerLimiter must see P_battery), including
+    // while the cap bank is offline, when this limiter is the only protection.
     return this->voltageSensor->getVoltageMv();
 }
 

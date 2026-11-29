@@ -35,7 +35,12 @@ static constexpr float CAPACITOR_BANK_EFFICIENCY = 0.9f;
 /// Used by availableEnergy = 0.5·C·(V² - V_min²) so MCB UI never reports unusable energy.
 static constexpr float CAPACITOR_BANK_MIN_VOLTAGE = 10.0f;
 
-static constexpr uint16_t CAP_BANK_CAN_ID = 0x1EC;
+
+static constexpr uint16_t CAP_BANK_COMMAND_CAN_ID = 0x1EC;  // MCB -> CAP: CAP_COMMAND
+static constexpr uint16_t CAP_BANK_STATUS_CAN_ID = 0x1ED;   // CAP -> MCB: STATUS
+
+/// STATUS arrives every 50 ms; tolerate several late or dropped frames before going offline.
+static constexpr uint32_t HEARTBEAT_TIMEOUT_MS = 200;
 
 /**
  * Referee power limit packed in CAP_COMMAND byte 6: watts = raw * scale.
@@ -44,7 +49,7 @@ static constexpr uint16_t CAP_BANK_CAN_ID = 0x1EC;
 static constexpr uint16_t CAP_POWER_WATT_SCALE = 4;
 
 /**
- * Cap bank protocol v2 message tags (CAP_BANK_CAN_ID, 8-byte classic frames).
+ * Cap bank protocol v2 message tags (byte 0 of 8-byte classic frames).
  */
 enum MessageType
 {

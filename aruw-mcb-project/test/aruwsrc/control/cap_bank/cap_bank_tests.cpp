@@ -49,7 +49,7 @@ TEST_F(CapBankTests, status_v2_is_parsed)
     // state=Charge(2), current=1500mA (0x05DC LE), voltage=12000mV (0x2EE0 LE),
     // energy=42%, available raw 10 -> 10 * 4 = 40 W. Mirrors the cap-bank firmware's
     // can_messages.rs `status_v2` test vector.
-    modm::can::Message message(CAP_BANK_CAN_ID, 8);
+    modm::can::Message message(CAP_BANK_STATUS_CAN_ID, 8);
     message.setExtended(false);
     message.data[0] = MessageType::STATUS;
     message.data[1] = State::CHARGING;
@@ -75,7 +75,7 @@ TEST_F(CapBankTests, status_v2_error_flag_in_bit7)
 {
     // 0x83 = error flag (0x80) | Boost (3). Mirrors the firmware's
     // `status_v2_error_flag_in_bit7` test.
-    modm::can::Message message(CAP_BANK_CAN_ID, 8);
+    modm::can::Message message(CAP_BANK_STATUS_CAN_ID, 8);
     message.setExtended(false);
     message.data[0] = MessageType::STATUS;
     memset(message.data + 1, 0, 7);
@@ -90,7 +90,7 @@ TEST_F(CapBankTests, status_v2_error_flag_in_bit7)
 TEST_F(CapBankTests, status_does_not_transmit)
 {
     // In v2 the MCB does not reply to STATUS; processMessage only parses telemetry.
-    modm::can::Message message(CAP_BANK_CAN_ID, 8);
+    modm::can::Message message(CAP_BANK_STATUS_CAN_ID, 8);
     message.setExtended(false);
     message.data[0] = MessageType::STATUS;
     memset(message.data + 1, 0, 7);
@@ -112,6 +112,9 @@ TEST_F(CapBankTests, send_cap_command_packs_mode_and_ref_limit_only)
 
     capBank.sendCapCommand(CapCommandMode::CHARGE);
 
+    // Must not share the cap bank's STATUS ID (two transmitters on one ID collide).
+    EXPECT_EQ(CAP_BANK_COMMAND_CAN_ID, sent.getIdentifier());
+    EXPECT_NE(CAP_BANK_STATUS_CAN_ID, sent.getIdentifier());
     EXPECT_EQ(static_cast<uint8_t>(MessageType::CAP_COMMAND), sent.data[0]);
     EXPECT_EQ(static_cast<uint8_t>(CapCommandMode::CHARGE), sent.data[1]);
     EXPECT_EQ(0, sent.data[2]);
@@ -139,7 +142,7 @@ TEST_F(CapBankTests, send_cap_command_zeros_ref_limit_without_ref)
 
 TEST_F(CapBankTests, capbank_goes_offline_when_heartbeat_expires)
 {
-    modm::can::Message message(CAP_BANK_CAN_ID, 8);
+    modm::can::Message message(CAP_BANK_STATUS_CAN_ID, 8);
     message.setExtended(false);
     message.data[0] = MessageType::STATUS;
     memset(message.data + 1, 0, 7);
@@ -147,14 +150,17 @@ TEST_F(CapBankTests, capbank_goes_offline_when_heartbeat_expires)
     capBank.processMessage(message);
     EXPECT_TRUE(capBank.isOnline());
 
-    clock.time = 81;
+    clock.time = HEARTBEAT_TIMEOUT_MS - 1;
+    EXPECT_TRUE(capBank.isOnline());
+
+    clock.time = HEARTBEAT_TIMEOUT_MS + 1;
 
     EXPECT_FALSE(capBank.isOnline());
 }
 
 TEST_F(CapBankTests, heartbeat_is_reset_when_receiving_status)
 {
-    modm::can::Message message(CAP_BANK_CAN_ID, 8);
+    modm::can::Message message(CAP_BANK_STATUS_CAN_ID, 8);
     message.setExtended(false);
     message.data[0] = MessageType::STATUS;
     memset(message.data + 1, 0, 7);
@@ -162,7 +168,7 @@ TEST_F(CapBankTests, heartbeat_is_reset_when_receiving_status)
     capBank.processMessage(message);
     EXPECT_TRUE(capBank.isOnline());
 
-    clock.time = 81;
+    clock.time = HEARTBEAT_TIMEOUT_MS + 1;
 
     capBank.processMessage(message);
     EXPECT_TRUE(capBank.isOnline());

@@ -172,7 +172,7 @@ TEST_F(CapBankSubsystemTests, commands_charge_even_when_energy_percent_is_100)
 
     // Simulate STATUS reporting 100% energy so we verify MCB keeps sending CHARGE
     // (preserving firmware 22 V -> 21 V hysteresis instead of dropping to Standby).
-    modm::can::Message statusMsg(CAP_BANK_CAN_ID, 8);
+    modm::can::Message statusMsg(CAP_BANK_STATUS_CAN_ID, 8);
     statusMsg.setExtended(false);
     statusMsg.data[0] = MessageType::STATUS;
     statusMsg.data[1] = State::CHARGING;

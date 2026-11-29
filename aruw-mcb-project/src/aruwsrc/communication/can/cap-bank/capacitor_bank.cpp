@@ -27,7 +27,7 @@ CapacitorBank::CapacitorBank(
     tap::Drivers* drivers,
     tap::can::CanBus canBus,
     const float capacitance)
-    : tap::can::CanRxListener(drivers, CAP_BANK_CAN_ID, canBus),
+    : tap::can::CanRxListener(drivers, CAP_BANK_STATUS_CAN_ID, canBus),
       capacitance(capacitance)
 {
 }
@@ -54,7 +54,7 @@ void CapacitorBank::processMessage(const modm::can::Message& message)
                 0.0,
                 2000.0);
 
-            this->heartbeat.restart(80);
+            this->heartbeat.restart(HEARTBEAT_TIMEOUT_MS);
             break;
         default:
             // Ignore unknown / legacy message tags.
@@ -76,7 +76,7 @@ uint8_t CapacitorBank::packWatts(uint16_t watts)
 
 void CapacitorBank::sendCapCommand(CapCommandMode mode) const
 {
-    modm::can::Message message(CAP_BANK_CAN_ID, 8);
+    modm::can::Message message(CAP_BANK_COMMAND_CAN_ID, 8);
     message.setExtended(false);
     message.data[0] = static_cast<uint8_t>(MessageType::CAP_COMMAND);
     message.data[1] = static_cast<uint8_t>(mode);
