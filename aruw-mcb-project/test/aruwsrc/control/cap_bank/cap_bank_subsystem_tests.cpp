@@ -163,3 +163,41 @@ TEST_F(CapBankSubsystemTests, sprint_is_reset_when_disabled)
     dut.refresh();
     EXPECT_FALSE(capBank.isSprinting());
 }
+
+TEST_F(CapBankSubsystemTests, commands_charge_even_when_energy_percent_is_100)
+{
+    CapBankSubsystem dut(&drivers, capBank, chassisSensor);
+    dut.enableCapacitors();
+    capBank.setSprinting(SprintMode::NO_SPRINT);
+
+    // Simulate STATUS reporting 100% energy so we verify MCB keeps sending CHARGE
+    // (preserving firmware 22 V -> 21 V hysteresis instead of dropping to Standby).
+    modm::can::Message statusMsg(CAP_BANK_CAN_ID, 8);
+    statusMsg.setExtended(false);
+    statusMsg.data[0] = MessageType::STATUS;
+    statusMsg.data[1] = State::CHARGING;
+    statusMsg.data[6] = 100;
+    capBank.CapacitorBank::processMessage(statusMsg);
+    ASSERT_EQ(100, capBank.getEnergyPercent());
+
+    EXPECT_CALL(capBank, sendCapCommand(CapCommandMode::CHARGE)).Times(1);
+
+    clock.time = 21;
+    dut.refresh();
+}
+
+TEST_F(CapBankSubsystemTests, chassis_sensor_decodes_signed_current)
+{
+    modm::can::Message message(CHASSIS_SENSOR_CAN_ID, 4);
+    message.setExtended(false);
+    // 24000 mV (0x5DC0 LE), -1500 mA (0xFA24 LE as i16)
+    message.data[0] = 0xC0;
+    message.data[1] = 0x5D;
+    message.data[2] = 0x24;
+    message.data[3] = 0xFA;
+
+    chassisSensor.processMessage(message);
+
+    EXPECT_FLOAT_EQ(24000.0f, chassisSensor.getVoltageMv());
+    EXPECT_FLOAT_EQ(-1500.0f, chassisSensor.getCurrentMa());
+}

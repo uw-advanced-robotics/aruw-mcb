@@ -69,13 +69,12 @@ void CapBankSubsystem::refresh()
     {
         mode = CapCommandMode::DISCHARGE;
     }
-    else if (this->capacitorBank.getEnergyPercent() >= 100)
-    {
-        // Caps fully charged — no point sending Charge; hold voltage.
-        mode = CapCommandMode::IDLE;
-    }
     else
     {
+        // Keep sending CHARGE even at 100% SOC: the cap-bank firmware holds with
+        // PWM off at 22.0 V and waits until 21.0 V to resume. Sending IDLE at 100%
+        // would kick the firmware into Standby, wiping its hysteresis state and
+        // causing 21.9 V <-> 22.00 V chatter. This is due to the software design of Cap Bank
         mode = CapCommandMode::CHARGE;
     }
 

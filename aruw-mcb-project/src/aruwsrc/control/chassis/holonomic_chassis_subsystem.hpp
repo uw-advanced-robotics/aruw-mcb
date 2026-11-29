@@ -96,7 +96,7 @@ public:
         float refereeLimit = drivers->refSerial.getRobotData().chassis.powerConsumptionLimit;
 
         if (capacitorBank != nullptr && capacitorBank->isSprinting() &&
-            capacitorBank->isOnline() &&
+            capacitorBank->isOnline() && !capacitorBank->hasError() &&
             capacitorBank->getState() == communication::can::cap_bank::State::BOOST)
         {
             // During sprint the motors may draw from BOTH the battery (up to
