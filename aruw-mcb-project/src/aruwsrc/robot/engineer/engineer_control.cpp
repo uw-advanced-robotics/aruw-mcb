@@ -117,7 +117,9 @@ using namespace tap::control;
 using namespace tap::gpio;
 
 using tap::algorithms::transforms::Axis;
+using tap::algorithms::transforms::Position;
 using tap::algorithms::transforms::Transform;
+using tap::algorithms::transforms::Vector;
 using tap::communication::serial::Remote;
 using tap::control::CommandMapper;
 
@@ -771,60 +773,148 @@ RemoteSafeDisconnectFunction remoteSafeDisconnectFunction(drivers());
 
 tap::control::Subsystem dummySubsystem(drivers());
 
-// Supplied Y-right/Z-up poses, 0.5 m forward of the chassis origin.
-// Roll is the end-effector orientation, not an individual differential wrist angle.
-inline constexpr float PATTERN_X = 0.5f;
+// Original 32 supplied D435_left_infrared optical-frame XYZ positions in meters.
+// No waypoint resampling; preserve the measured positions exactly.
+// Positions, normals, binormals, and tangents all use right/down/forward (RDF) axes.
+// The trajectory was generated with turret yaw at zero, independent of the current turret yaw.
+// Convert RDF to the calibrated camera mount's forward/left/up axes; no extra Y inversion.
+// Supplied normal = tool +X, binormal = tool +Y, tangent = tool +Z (rod through the ring).
+// Transform the complete frame without extra Euler sign flips; IK computes wrist joint angles.
 inline constexpr float PATTERN_ENTRY_TIME = 3.0f;
-inline constexpr float PATTERN_POSE_TIME = 0.2f;
-static_assert(PATTERN_ENTRY_TIME > 0 && PATTERN_POSE_TIME > 0);
+// Duration of the XYZ path after the entry move; waypoint spacing is derived from its size.
+inline constexpr float PATTERN_TOTAL_TIME = 8.0f;
+inline constexpr float PATTERN_Z_OFFSET =
+    0.0f;  // Chassis-frame meters, applied after camera conversion.
+    inline constexpr float PATTERN_X_OFFSET = 0.0f;  // Chassis-frame meters, applied after camera conversion.
+static_assert(PATTERN_ENTRY_TIME > 0 && PATTERN_TOTAL_TIME > 0);
 
-inverse_kinematics::Waypoint makePatternWaypoint(
-    size_t poseIndex,
-    float yRightMm,
-    float zUpMm,
-    float rollDeg)
-{
-    // Chassis +Y points left. Convert the supplied right-positive mm to left-positive meters.
-    return {
-        .pose = Transform(
-            PATTERN_X,
-            -yRightMm / 1000.0f,
-            zUpMm / 1000.0f,
-            modm::toRadian(-1*rollDeg),
-            0,
-            0),
-        .time = poseIndex * PATTERN_POSE_TIME};
-}
+const std::array cameraPatternPositions{
+    Position(-0.0302f, 0.0061f, 0.3474f), Position(-0.0202f, 0.0054f, 0.3474f),
+    Position(-0.0106f, 0.0029f, 0.3478f), Position(-0.0013f, -0.0003f, 0.3464f),
+    Position(0.0075f, -0.0029f, 0.3425f), Position(0.0162f, -0.0028f, 0.3377f),
+    Position(0.0241f, 0.0001f, 0.3326f),  Position(0.0313f, 0.0055f, 0.3282f),
+    Position(0.0384f, 0.0124f, 0.3276f),  Position(0.0452f, 0.0194f, 0.3292f),
+    Position(0.0520f, 0.0252f, 0.3336f),  Position(0.0582f, 0.0294f, 0.3399f),
+    Position(0.0646f, 0.0297f, 0.3475f),  Position(0.0703f, 0.0285f, 0.3556f),
+    Position(0.0764f, 0.0246f, 0.3623f),  Position(0.0824f, 0.0184f, 0.3674f),
+    Position(0.0887f, 0.0110f, 0.3696f),  Position(0.0952f, 0.0035f, 0.3692f),
+    Position(0.1020f, -0.0028f, 0.3657f), Position(0.1092f, -0.0070f, 0.3603f),
+    Position(0.1167f, -0.0083f, 0.3540f), Position(0.1251f, -0.0069f, 0.3489f),
+    Position(0.1341f, -0.0036f, 0.3461f), Position(0.1432f, 0.0001f, 0.3443f),
+    Position(0.1527f, 0.0021f, 0.3452f),  Position(0.1622f, 0.0027f, 0.3483f),
+    Position(0.1719f, 0.0047f, 0.3491f),  Position(0.1816f, 0.0062f, 0.3508f),
+    Position(0.1913f, 0.0077f, 0.3524f),  Position(0.2011f, 0.0092f, 0.3541f),
+    Position(0.2108f, 0.0107f, 0.3558f),  Position(0.2131f, 0.0110f, 0.3562f)};
 
-const inverse_kinematics::Trajectory6D<21> patternTrajectory{
-    {{makePatternWaypoint(0, 0.0f, 229.1f, 0.0f),
-      makePatternWaypoint(1, 0.0f, 273.3f, 0.0f),
-      makePatternWaypoint(2, 0.0f, 290.6f, -12.4f),
-      makePatternWaypoint(3, 9.5f, 316.6f, -36.3f),
-      makePatternWaypoint(4, 38.1f, 342.6f, -51.0f),
-      makePatternWaypoint(5, 68.5f, 364.3f, -47.8f),
-      makePatternWaypoint(6, 85.0f, 385.1f, -26.1f),
-      makePatternWaypoint(7, 87.6f, 403.3f, 10.8f),
-      makePatternWaypoint(8, 78.0f, 421.5f, 44.2f),
-      makePatternWaypoint(9, 55.5f, 436.3f, 64.9f),
-      makePatternWaypoint(10, 9.5f, 453.6f, 69.5f),
-      makePatternWaypoint(11, -44.2f, 473.5f, 66.1f),
-      makePatternWaypoint(12, -72.8f, 490.0f, 48.1f),
-      makePatternWaypoint(13, -86.7f, 511.7f, 19.1f),
-      makePatternWaypoint(14, -88.4f, 535.1f, -7.8f),
-      makePatternWaypoint(15, -80.6f, 555.9f, -32.8f),
-      makePatternWaypoint(16, -63.3f, 574.1f, -51.7f),
-      makePatternWaypoint(17, -31.2f, 594.9f, -52.7f),
-      makePatternWaypoint(18, -8.7f, 615.7f, -36.1f),
-      makePatternWaypoint(19, -0.9f, 636.5f, -9.6f),
-      makePatternWaypoint(20, -0.9f, 750.7f, 0.0f)}}};
+// Supplied optical RDF normal = tool +X.
+const std::array cameraPatternNormals{
+    Vector(-0.0299f, 0.0044f, 0.9995f),  Vector(-0.0139f, 0.0025f, 0.9999f),
+    Vector(0.0688f, -0.0196f, 0.9974f),  Vector(0.2607f, -0.0756f, 0.9625f),
+    Vector(0.4217f, -0.0645f, 0.9044f),  Vector(0.4957f, 0.1052f, 0.8621f),
+    Vector(0.4425f, 0.2076f, 0.8724f),   Vector(0.1831f, 0.1579f, 0.9703f),
+    Vector(-0.0379f, -0.0371f, 0.9986f), Vector(-0.2050f, -0.1947f, 0.9592f),
+    Vector(-0.4669f, -0.3245f, 0.8226f), Vector(-0.6824f, -0.2085f, 0.7006f),
+    Vector(-0.7665f, 0.0468f, 0.6406f),  Vector(-0.6439f, 0.3336f, 0.6885f),
+    Vector(-0.4720f, 0.3831f, 0.7940f),  Vector(-0.2510f, 0.2694f, 0.9298f),
+    Vector(-0.0687f, 0.0753f, 0.9948f),  Vector(0.1269f, -0.1277f, 0.9837f),
+    Vector(0.3496f, -0.2644f, 0.8988f),  Vector(0.5435f, -0.2129f, 0.8120f),
+    Vector(0.5703f, 0.0072f, 0.8214f),   Vector(0.3753f, 0.1011f, 0.9214f),
+    Vector(0.2286f, 0.0830f, 0.9700f),   Vector(0.0408f, 0.0122f, 0.9991f),
+    Vector(-0.1880f, -0.0269f, 0.9818f), Vector(-0.3075f, -0.0162f, 0.9514f),
+    Vector(-0.1657f, -0.0256f, 0.9858f), Vector(-0.1657f, -0.0256f, 0.9858f),
+    Vector(-0.1657f, -0.0256f, 0.9858f), Vector(-0.1657f, -0.0256f, 0.9858f),
+    Vector(-0.1657f, -0.0256f, 0.9858f), Vector(-0.1657f, -0.0256f, 0.9858f)};
+
+// Supplied optical RDF binormal = tool +Y.
+const std::array cameraPatternBinormals{
+    Vector(-0.1442f, -0.9896f, 0.0000f), Vector(-0.1739f, -0.9848f, -0.0000f),
+    Vector(-0.2744f, -0.9616f, 0.0000f), Vector(-0.2785f, -0.9605f, 0.0000f),
+    Vector(-0.1511f, -0.9885f, 0.0000f), Vector(0.2076f, -0.9782f, 0.0000f),
+    Vector(0.4248f, -0.9053f, 0.0000f),  Vector(0.6531f, -0.7573f, 0.0000f),
+    Vector(0.6995f, -0.7146f, 0.0000f),  Vector(0.6887f, -0.7251f, 0.0000f),
+    Vector(0.5707f, -0.8211f, 0.0000f),  Vector(0.2922f, -0.9564f, 0.0000f),
+    Vector(-0.0609f, -0.9981f, 0.0000f), Vector(-0.4599f, -0.8879f, 0.0000f),
+    Vector(-0.6301f, -0.7765f, 0.0000f), Vector(-0.7316f, -0.6818f, -0.0000f),
+    Vector(-0.7386f, -0.6741f, 0.0000f), Vector(-0.7093f, -0.7049f, 0.0000f),
+    Vector(-0.6031f, -0.7976f, 0.0000f), Vector(-0.3648f, -0.9311f, -0.0000f),
+    Vector(0.0125f, -0.9999f, 0.0000f),  Vector(0.2600f, -0.9656f, -0.0000f),
+    Vector(0.3411f, -0.9400f, 0.0000f),  Vector(0.2869f, -0.9580f, -0.0000f),
+    Vector(0.1419f, -0.9899f, 0.0000f),  Vector(0.0528f, -0.9986f, -0.0000f),
+    Vector(0.1524f, -0.9883f, 0.0000f),  Vector(0.1524f, -0.9883f, 0.0000f),
+    Vector(0.1524f, -0.9883f, 0.0000f),  Vector(0.1524f, -0.9883f, 0.0000f),
+    Vector(0.1524f, -0.9883f, 0.0000f),  Vector(0.1524f, -0.9883f, 0.0000f)};
+
+// Original measured RDF tangent directions exactly as supplied, with no component sign flips.
+// The RDF-to-chassis rotation applies to every tool-axis direction, without translation.
+const std::array cameraPatternTangents{
+    Vector(0.9891f, -0.1441f, 0.0302f),
+    Vector(0.9847f, -0.1739f, 0.0141f),
+    Vector(0.9591f, -0.2737f, -0.0715f),
+    Vector(0.9244f, -0.2680f, -0.2714f),
+    Vector(0.8941f, -0.1367f, -0.4266f),
+    Vector(0.8433f, 0.1790f, -0.5068f),
+    Vector(0.7898f, 0.3706f, -0.4888f),
+    Vector(0.7348f, 0.6337f, -0.2418f),
+    Vector(0.7136f, 0.6985f, 0.0530f),
+    Vector(0.6955f, 0.6606f, 0.2827f),
+    Vector(0.6755f, 0.4695f, 0.5686f),
+    Vector(0.6700f, 0.2047f, 0.7135f),
+    Vector(0.6394f, -0.0390f, 0.7679f),
+    Vector(0.6114f, -0.3167f, 0.7252f),
+    Vector(0.6165f, -0.5003f, 0.6079f),
+    Vector(0.6339f, -0.6802f, 0.3682f),
+    Vector(0.6706f, -0.7348f, 0.1019f),
+    Vector(0.6934f, -0.6977f, -0.1800f),
+    Vector(0.7169f, -0.5421f, -0.4383f),
+    Vector(0.7560f, -0.2962f, -0.5837f),
+    Vector(0.8213f, 0.0103f, -0.5703f),
+    Vector(0.8897f, 0.2396f, -0.3887f),
+    Vector(0.9118f, 0.3309f, -0.2432f),
+    Vector(0.9571f, 0.2866f, -0.0426f),
+    Vector(0.9719f, 0.1393f, 0.1899f),
+    Vector(0.9501f, 0.0502f, 0.3079f),
+    Vector(0.9743f, 0.1502f, 0.1677f),
+    Vector(0.9743f, 0.1502f, 0.1677f),
+    Vector(0.9743f, 0.1502f, 0.1677f),
+    Vector(0.9743f, 0.1502f, 0.1677f),
+    Vector(0.9743f, 0.1502f, 0.1677f),
+    Vector(0.9743f, 0.1502f, 0.1677f)};
+static_assert(cameraPatternTangents.size() == cameraPatternPositions.size());
+static_assert(cameraPatternNormals.size() == cameraPatternPositions.size());
+static_assert(cameraPatternBinormals.size() == cameraPatternPositions.size());
+
+// Chassis-frame copy populated from camera input on every activation.
+using PatternTrajectory = inverse_kinematics::Trajectory6D<cameraPatternPositions.size()>;
+PatternTrajectory patternTrajectory;
 
 inverse_kinematics::Trajectory6D<2> patternEntryTrajectory{
     {{{.pose = Transform(), .time = 0.0f},  // Captured on every activation.
-      {.pose = patternTrajectory.waypoints.front().pose, .time = PATTERN_ENTRY_TIME}}}};
+      {.pose = Transform(), .time = PATTERN_ENTRY_TIME}}}};
 
-InstantCommand capturePatternStartPose(
+InstantCommand capturePatternTrajectory(
     []() {
+        // Use the camera pose at zero turret yaw, not the currently measured turret yaw.
+        // Retain the camera's fixed mounting translation and rotation relative to the yaw joint.
+        // Fill global storage in place: returning the full trajectory would exceed the MCU stack.
+        patternTrajectory.setFromPositionsAndToolFrames(
+            cameraPatternPositions,
+            cameraPatternNormals,
+            cameraPatternBinormals,
+            cameraPatternTangents,
+            PATTERN_TOTAL_TIME,
+            EngineerTransforms::getHypotheticalChassisToTurretYaw(0.0f)
+                .composeStatic(TURRET_YAW_TO_REALSENSE)
+                .composeStatic(REALSENSE_MOUNT_TO_OPTICAL));
+        for (auto& waypoint : patternTrajectory.waypoints)
+        {
+            const Position position = waypoint.pose.getTranslation();
+            waypoint.pose.updateTranslation(
+                (position.x() + PATTERN_X_OFFSET) * 2,
+                (position.y()) * 2,
+                (position.z() + PATTERN_Z_OFFSET) * 2);
+        }
+        // Match the supplied normal/binormal/tangent frame at the first pattern pose.
+        patternEntryTrajectory.waypoints.back().pose = patternTrajectory.atTime(0.0f);
         // Seed from the same joint encoders used by the chassis-frame controllers. Converting
         // the IMU-oriented world pose back to chassis frame can introduce a yaw step at t=0.
         patternEntryTrajectory.waypoints.front().pose = transformer.getChassisToEndEffector();
@@ -841,7 +931,7 @@ inverse_kinematics::TrajectoryIKCommand<2> patternEntryIKCommand(
     chassisFramePitchTurretController,
     patternEntryTrajectory);
 
-inverse_kinematics::TrajectoryIKCommand<21> patternIKCommand(
+inverse_kinematics::TrajectoryIKCommand<cameraPatternPositions.size()> patternIKCommand(
     IDENTITY_TRANSFORM,
     IDENTITY_TRANSFORM,
     engTurret,
@@ -850,11 +940,12 @@ inverse_kinematics::TrajectoryIKCommand<21> patternIKCommand(
     chassisFrameYawTurretController,
     chassisFramePitchTurretController,
     patternTrajectory,
-    true);  // Hold the final pose so whileTrue cannot restart the trajectory.
+    true,    // Hold the final pose so whileTrue cannot restart the trajectory.
+    false);  // Preserve the complete supplied tool frame without extra Euler sign inversions.
 
 // Enter from the measured pose, run the supplied pattern once, then hold until leaving UP.
 SequentialCommand<3> patternTraceCommand(
-    &capturePatternStartPose,
+    &capturePatternTrajectory,
     &patternEntryIKCommand,
     &patternIKCommand);
 

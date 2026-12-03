@@ -45,7 +45,8 @@ public:
         aruwsrc::control::turret::algorithms::TurretAxisControllerInterface<
             tap::algorithms::transforms::Axis::PITCH>& pitchController,
         const Trajectory6D<LEN>& trajectory,
-        bool holdFinalPose = false)
+        bool holdFinalPose = false,
+        bool negateRoll = false)
         : AbstractIKCommand(
               chassisToBase,
               followerToEndEffector,
@@ -55,7 +56,8 @@ public:
               yawController,
               pitchController),
           trajectory(trajectory),
-          holdFinalPose(holdFinalPose)
+          holdFinalPose(holdFinalPose),
+          negateRoll(negateRoll)
     {
     }
 
@@ -72,7 +74,7 @@ public:
         yawController.initialize();
         pitchController.initialize();
         startTime = tap::arch::clock::getTimeMilliseconds();
-        baseToFollowerDesired = trajectory.atTime(0.0f);
+        baseToFollowerDesired = trajectory.atTime(0.0f, negateRoll);
     }
 
     void end(bool interrupted) override
@@ -103,12 +105,13 @@ public:
     {
         uint32_t now = tap::arch::clock::getTimeMilliseconds();
 
-        baseToFollowerDesired = trajectory.atTime((now - startTime) / 1000.0f);
+        baseToFollowerDesired = trajectory.atTime((now - startTime) / 1000.0f, negateRoll);
     }
 
 private:
     const Trajectory6D<LEN>& trajectory;
     const bool holdFinalPose;
+    const bool negateRoll;
 
     uint32_t startTime = 0;
 };  // class TrajectoryIKCommand

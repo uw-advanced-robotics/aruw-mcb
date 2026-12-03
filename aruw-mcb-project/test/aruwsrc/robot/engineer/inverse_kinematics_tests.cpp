@@ -17,6 +17,8 @@
  * along with aruw-mcb.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include <limits>
+
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
 
@@ -226,6 +228,444 @@ TEST(Trajectory6d, single_waypoint_holds_pose_at_all_times)
     }
 }
 
+TEST(Trajectory6d, xyz_positions_have_uniform_times_and_zero_parent_frame_orientation)
+{
+    const std::array positions{Position(1, 0, 0), Position(2, 0.1f, 0), Position(3, 0, 0.2f)};
+    const Transform chassisToCamera(0.2f, 0.3f, 0.4f, 0.2f, -0.3f, 0.7f);
+    const auto trajectory =
+        Trajectory6D<positions.size()>::fromPositions(positions, 5.0f, chassisToCamera);
+
+    for (size_t i = 0; i < positions.size(); ++i)
+    {
+        EXPECT_FLOAT_EQ(trajectory.waypoints[i].time, i * 2.5f);
+        expectEq(
+            trajectory.waypoints[i].pose.getTranslation(),
+            chassisToCamera.applyReverse(positions[i]));
+        expectEq(trajectory.waypoints[i].pose.getRotation(), Orientation(0, 0, 0));
+    }
+    for (float time : {0.0f, 1.25f, 2.5f, 3.75f, 5.0f, 10.0f})
+    {
+        expectEq(trajectory.atTime(time).getRotation(), Orientation(0, 0, 0));
+    }
+    expectStaticEq(trajectory.atTime(5.0f), trajectory.waypoints.back().pose);
+}
+
+TEST(Trajectory6d, xyz_timing_adapts_to_position_count_and_total_duration)
+{
+    const std::array positions{
+        Position(0, 0, 0),
+        Position(1, 0, 0),
+        Position(2, 0, 0),
+        Position(3, 0, 0),
+        Position(4, 0, 0)};
+    for (float duration : {1.0f, 4.0f, 7.3f})
+    {
+        const auto trajectory = Trajectory6D<positions.size()>::fromPositions(positions, duration);
+        EXPECT_FLOAT_EQ(trajectory.waypoints.front().time, 0.0f);
+        EXPECT_FLOAT_EQ(trajectory.waypoints.back().time, duration);
+        for (size_t i = 1; i < positions.size(); ++i)
+        {
+            EXPECT_NEAR(
+                trajectory.waypoints[i].time - trajectory.waypoints[i - 1].time,
+                duration / (positions.size() - 1),
+                EPS);
+        }
+    }
+}
+
+TEST(Trajectory6d, single_xyz_position_holds_for_requested_duration)
+{
+    const std::array positions{Position(0.5f, 0.1f, 0.6f)};
+    const auto trajectory = Trajectory6D<1>::fromPositions(positions, 4.0f);
+    EXPECT_FLOAT_EQ(trajectory.waypoints.front().time, 4.0f);
+    for (float time : {0.0f, 2.0f, 4.0f, 5.0f})
+    {
+        expectStaticEq(trajectory.atTime(time), Transform(0.5f, 0.1f, 0.6f, 0, 0, 0));
+    }
+}
+
+TEST(Trajectory6d, in_place_xyz_population_matches_factory_and_overwrites_previous_capture)
+{
+    std::array positions{Position(0.3f, 0, 0.5f), Position(0.5f, 0.1f, 0.6f)};
+    Trajectory6D<2> trajectory;
+    for (float yaw : {0.0f, 0.7f, -0.7f})
+    {
+        const Transform chassisToCamera(0.1f, 0.2f, 0.3f, 0.1f, 0.2f, yaw);
+        trajectory.setFromPositions(positions, 4.0f, chassisToCamera);
+        const auto expected = Trajectory6D<2>::fromPositions(positions, 4.0f, chassisToCamera);
+        for (size_t i = 0; i < positions.size(); ++i)
+        {
+            expectEq(trajectory.waypoints[i].pose, expected.waypoints[i].pose);
+            EXPECT_FLOAT_EQ(trajectory.waypoints[i].time, expected.waypoints[i].time);
+        }
+        positions.front() = Position(0.4f, 0.1f, 0.6f);
+    }
+}
+
+TEST(Trajectory6d, in_place_xyz_population_supports_67_points_in_persistent_storage)
+{
+    static Trajectory6D<67> trajectory;
+    static std::array<Position, 67> positions;
+    const Transform chassisToCamera(0.1f, 0.2f, 0.3f, 0.1f, 0.2f, 0.7f);
+    for (size_t i = 0; i < positions.size(); ++i)
+    {
+        positions[i] = Position(0.7f, -0.05f, i * 0.005f);
+    }
+    trajectory.setFromPositions(positions, 4.0f, chassisToCamera);
+    for (size_t i = 0; i < positions.size(); ++i)
+    {
+        expectEq(
+            trajectory.waypoints[i].pose.getTranslation(),
+            chassisToCamera.applyReverse(positions[i]));
+        expectEq(trajectory.waypoints[i].pose.getRotation(), Orientation(0, 0, 0));
+        EXPECT_FLOAT_EQ(trajectory.waypoints[i].time, 4.0f * (static_cast<float>(i) / 66));
+    }
+    EXPECT_FLOAT_EQ(trajectory.waypoints.back().time, 4.0f);
+}
+
+TEST(Trajectory6d, tangents_generate_right_handed_orthonormal_tool_frames_without_translation)
+{
+    const std::array positions{Position(0.4f, 0, 0.2f), Position(0.5f, 0, 0.3f)};
+    const std::array tangents{Vector(0.9824f, -0.1215f, 0.1418f), Vector(3, 4, 5)};
+    const Transform translatedFrame(10, -4, 3, 0.1f, -0.2f, 0.3f);
+    const Transform untranslatedFrame(0, 0, 0, 0.1f, -0.2f, 0.3f);
+    Trajectory6D<2> trajectory, untranslatedTrajectory;
+    trajectory.setFromPositionsAndTangents(positions, tangents, 4.0f, translatedFrame);
+    untranslatedTrajectory
+        .setFromPositionsAndTangents(positions, tangents, 4.0f, untranslatedFrame);
+
+    for (size_t i = 0; i < positions.size(); ++i)
+    {
+        const auto& rotation = trajectory.waypoints[i].pose.getRotation().matrix();
+        const Vector x = rotation * Vector(1, 0, 0);
+        const Vector y = rotation * Vector(0, 1, 0);
+        const Vector z = rotation * Vector(0, 0, 1);
+        const Vector tangent = translatedFrame.applyReverse(tangents[i]).normalize();
+        expectEq(y, tangent);
+        EXPECT_NEAR(x.dot(tangent), 0, EPS);
+        EXPECT_NEAR(z.dot(tangent), 0, EPS);
+        EXPECT_NEAR(x.dot(z), 0, EPS);
+        EXPECT_NEAR(x.magnitude(), 1, EPS);
+        EXPECT_NEAR(y.magnitude(), 1, EPS);
+        EXPECT_NEAR(z.magnitude(), 1, EPS);
+        expectEq(x.cross(y), z);
+        expectEq(
+            trajectory.waypoints[i].pose.getRotation(),
+            untranslatedTrajectory.waypoints[i].pose.getRotation());
+        expectEq(
+            trajectory.waypoints[i].pose.getTranslation(),
+            translatedFrame.applyReverse(positions[i]));
+        EXPECT_FLOAT_EQ(trajectory.waypoints[i].time, i * 4.0f);
+    }
+}
+
+TEST(Trajectory6d, rdf_tangent_uses_mount_rotation_and_not_camera_position)
+{
+    using namespace aruwsrc::engineer::algorithms;
+    const std::array positions{Position(-0.0369f, 0.0636f, 0.4629f)};
+    const std::array tangents{Vector(0.9824f, -0.1215f, 0.1418f)};
+    const Transform chassisToOptical = EngineerTransforms::getHypotheticalChassisToTurretYaw(0.0f)
+                                           .composeStatic(TURRET_YAW_TO_REALSENSE)
+                                           .composeStatic(REALSENSE_MOUNT_TO_OPTICAL);
+    Trajectory6D<1> trajectory;
+    trajectory.setFromPositionsAndTangents(positions, tangents, 4.0f, chassisToOptical);
+    const auto& rotation = trajectory.waypoints.front().pose.getRotation().matrix();
+    // Optical RDF -> FLU, then -90-degree mount roll: (tx, ty, tz) -> (tz, -ty, tx).
+    const Vector expectedTangent = Vector(0.1418f, 0.1215f, 0.9824f).normalize();
+    expectEq(rotation * Vector(0, 1, 0), expectedTangent);
+    EXPECT_NEAR((rotation * Vector(1, 0, 0)).dot(expectedTangent), 0, EPS);
+    EXPECT_FLOAT_EQ(trajectory.waypoints.front().time, 4.0f);
+}
+
+TEST(Trajectory6d, tangent_frames_handle_forward_parallel_zero_and_nonfinite_tangents)
+{
+    const std::array<Position, 4> positions{};
+    const std::array tangents{
+        Vector(0, 1, 0),
+        Vector(1, 0, 0),
+        Vector(0, 0, 0),
+        Vector(std::numeric_limits<float>::quiet_NaN(), 0, 0)};
+    Trajectory6D<4> trajectory;
+    trajectory.setFromPositionsAndTangents(positions, tangents, 3.0f);
+    expectEq(trajectory.waypoints.front().pose.getRotation(), Orientation(0, 0, 0));
+    const auto& forwardRotation = trajectory.waypoints[1].pose.getRotation().matrix();
+    const Vector x = forwardRotation * Vector(1, 0, 0);
+    const Vector y = forwardRotation * Vector(0, 1, 0);
+    const Vector z = forwardRotation * Vector(0, 0, 1);
+    expectEq(y, Vector(1, 0, 0));
+    EXPECT_NEAR(x.dot(y), 0, EPS);
+    EXPECT_NEAR(x.magnitude(), 1, EPS);
+    expectEq(x.cross(y), z);
+    for (size_t i : {2, 3})
+    {
+        expectEq(
+            trajectory.waypoints[i].pose.getRotation(),
+            trajectory.waypoints[1].pose.getRotation());
+    }
+    // An invalid first tangent uses identity rather than an undefined orientation.
+    const std::array invalid{Vector(0, 0, 0)};
+    const std::array origin{Position(0, 0, 0)};
+    Trajectory6D<1> invalidTrajectory;
+    invalidTrajectory.setFromPositionsAndTangents(origin, invalid, 1.0f);
+    expectEq(invalidTrajectory.waypoints.front().pose.getRotation(), Orientation(0, 0, 0));
+}
+
+TEST(Trajectory6d, complete_tool_frames_map_normal_binormal_tangent_to_xyz)
+{
+    const std::array positions{
+        Position(-0.0302f, 0.0061f, 0.3474f),
+        Position(0.0162f, -0.0028f, 0.3377f)};
+    const std::array normals{
+        Vector(-0.0299f, 0.0044f, 0.9995f),
+        Vector(0.5284f, -0.1040f, 0.8426f)};
+    const std::array binormals{
+        Vector(-0.1442f, -0.9896f, 0.0000f),
+        Vector(0.0981f, -0.9783f, -0.1823f)};
+    const std::array tangents{
+        Vector(0.9891f, -0.1441f, 0.0302f),
+        Vector(0.8433f, 0.1790f, -0.5068f)};
+    const Transform translatedFrame(50, -100, 25, 0.1f, -0.2f, 0.3f);
+    const Transform untranslatedFrame(0, 0, 0, 0.1f, -0.2f, 0.3f);
+    Trajectory6D<2> trajectory, untranslatedTrajectory;
+    trajectory.setFromPositionsAndToolFrames(
+        positions,
+        normals,
+        binormals,
+        tangents,
+        8.0f,
+        translatedFrame);
+    untranslatedTrajectory.setFromPositionsAndToolFrames(
+        positions,
+        normals,
+        binormals,
+        tangents,
+        8.0f,
+        untranslatedFrame);
+    for (size_t i = 0; i < positions.size(); ++i)
+    {
+        const auto& rotation = trajectory.waypoints[i].pose.getRotation().matrix();
+        const Vector x = rotation * Vector(1, 0, 0);
+        const Vector y = rotation * Vector(0, 1, 0);
+        const Vector z = rotation * Vector(0, 0, 1);
+        expectEq(x, translatedFrame.applyReverse(normals[i]).normalize());
+        // Input frame components are rounded to four decimal places.
+        expectEq(y, translatedFrame.applyReverse(binormals[i]).normalize(), 3E-4f);
+        expectEq(z, translatedFrame.applyReverse(tangents[i]).normalize(), 3E-4f);
+        EXPECT_NEAR(x.dot(y), 0, EPS);
+        EXPECT_NEAR(y.dot(z), 0, EPS);
+        EXPECT_NEAR(z.dot(x), 0, EPS);
+        EXPECT_NEAR(x.magnitude(), 1, EPS);
+        EXPECT_NEAR(y.magnitude(), 1, EPS);
+        EXPECT_NEAR(z.magnitude(), 1, EPS);
+        expectEq(x.cross(y), z);
+        expectEq(
+            trajectory.waypoints[i].pose.getRotation(),
+            untranslatedTrajectory.waypoints[i].pose.getRotation());
+        expectEq(
+            trajectory.waypoints[i].pose.getTranslation(),
+            translatedFrame.applyReverse(positions[i]));
+        EXPECT_FLOAT_EQ(trajectory.waypoints[i].time, i * 8.0f);
+    }
+}
+
+TEST(Trajectory6d, complete_rdf_frame_respects_mount_rotation_and_uses_normal_as_approach)
+{
+    using namespace aruwsrc::engineer::algorithms;
+    const std::array positions{Position(0, 0, 0.5f)};
+    // With -90-degree mount roll, these RDF axes map to chassis +X, +Y, and +Z respectively.
+    const std::array normals{Vector(0, 0, 1)};
+    const std::array binormals{Vector(0, -1, 0)};
+    const std::array tangents{Vector(1, 0, 0)};
+    const Transform chassisToOptical = EngineerTransforms::getHypotheticalChassisToTurretYaw(0.0f)
+                                           .composeStatic(TURRET_YAW_TO_REALSENSE)
+                                           .composeStatic(REALSENSE_MOUNT_TO_OPTICAL);
+    Trajectory6D<1> trajectory;
+    trajectory.setFromPositionsAndToolFrames(
+        positions,
+        normals,
+        binormals,
+        tangents,
+        8.0f,
+        chassisToOptical);
+    expectEq(trajectory.atTime(0.0f).getRotation(), Orientation(0, 0, 0));
+    expectEq(
+        trajectory.waypoints.front().pose.getTranslation(),
+        chassisToOptical.applyReverse(positions.front()));
+    EXPECT_FLOAT_EQ(trajectory.waypoints.front().time, 8.0f);
+}
+
+TEST(Trajectory6d, complete_tool_frames_handle_invalid_and_left_handed_input)
+{
+    const std::array<Position, 5> positions{};
+    const std::array normals{
+        Vector(0, 1, 0),
+        Vector(0, 0, 0),
+        Vector(1, 0, 0),
+        Vector(1, 0, 0),
+        Vector(std::numeric_limits<float>::quiet_NaN(), 0, 0)};
+    const std::array binormals{
+        Vector(0, 0, 1),
+        Vector(0, 1, 0),
+        Vector(1, 0, 0),
+        Vector(0, 1, 0),
+        Vector(0, 1, 0)};
+    const std::array tangents{
+        Vector(1, 0, 0),
+        Vector(0, 0, 1),
+        Vector(0, 0, 1),
+        Vector(0, 0, -1),
+        Vector(0, 0, 1)};
+    Trajectory6D<5> trajectory;
+    trajectory.setFromPositionsAndToolFrames(positions, normals, binormals, tangents, 4.0f);
+    const auto& firstRotation = trajectory.waypoints.front().pose.getRotation();
+    expectEq(firstRotation.matrix() * Vector(1, 0, 0), Vector(0, 1, 0));
+    for (size_t i = 1; i < positions.size(); ++i)
+    {
+        expectEq(trajectory.waypoints[i].pose.getRotation(), firstRotation);
+        EXPECT_FLOAT_EQ(trajectory.waypoints[i].time, i);
+    }
+}
+
+TEST(Trajectory6d, realsense_rdf_axes_convert_to_forward_left_up)
+{
+    using aruwsrc::engineer::algorithms::REALSENSE_MOUNT_TO_OPTICAL;
+    expectEq(REALSENSE_MOUNT_TO_OPTICAL.applyReverse(Position(1, 0, 0)), Position(0, -1, 0));
+    expectEq(REALSENSE_MOUNT_TO_OPTICAL.applyReverse(Position(0, 1, 0)), Position(0, 0, -1));
+    expectEq(REALSENSE_MOUNT_TO_OPTICAL.applyReverse(Position(0, 0, 1)), Position(1, 0, 0));
+    expectEq(
+        REALSENSE_MOUNT_TO_OPTICAL.applyReverse(Position(0.08856f, 0.1048f, 0.63808f)),
+        Position(0.63808f, -0.08856f, -0.1048f));
+}
+
+TEST(Trajectory6d, realsense_negative_90_degree_roll_mount_maps_rdf_axes_into_turret_yaw)
+{
+    using namespace aruwsrc::engineer::algorithms;
+    expectEq(TURRET_YAW_TO_REALSENSE.getRotation(), Orientation(-M_PI_2, 0, 0));
+    const Transform turretYawToOptical =
+        TURRET_YAW_TO_REALSENSE.composeStatic(REALSENSE_MOUNT_TO_OPTICAL);
+    const Position origin = TURRET_YAW_TO_REALSENSE.getTranslation();
+
+    // With -90 degree mount roll: camera right is turret up, down is right, forward is forward.
+    expectEq(turretYawToOptical.applyReverse(Position(1, 0, 0)), origin + Vector(0, 0, 1));
+    expectEq(turretYawToOptical.applyReverse(Position(0, 1, 0)), origin + Vector(0, -1, 0));
+    expectEq(turretYawToOptical.applyReverse(Position(0, 0, 1)), origin + Vector(1, 0, 0));
+}
+
+TEST(Trajectory6d, rdf_positions_use_zero_yaw_mount_calibration_without_rotating_end_effector)
+{
+    using namespace aruwsrc::engineer::algorithms;
+    const std::array rdfPositions{
+        Position(0.08856f, 0.1048f, 0.63808f),
+        Position(0.0691f, -0.16283f, 0.54165f)};
+    const Transform chassisToMount =
+        EngineerTransforms::getHypotheticalChassisToTurretYaw(0.0f).composeStatic(
+            TURRET_YAW_TO_REALSENSE);
+    Trajectory6D<2> trajectory;
+    trajectory.setFromPositions(
+        rdfPositions,
+        4.0f,
+        chassisToMount.composeStatic(REALSENSE_MOUNT_TO_OPTICAL));
+
+    for (size_t i = 0; i < rdfPositions.size(); ++i)
+    {
+        const Position& rdf = rdfPositions[i];
+        expectEq(
+            trajectory.waypoints[i].pose.getTranslation(),
+            chassisToMount.applyReverse(Position(rdf.z(), -rdf.x(), -rdf.y())));
+        expectEq(trajectory.waypoints[i].pose.getRotation(), Orientation(0, 0, 0));
+    }
+    expectEq(trajectory.atTime(2.0f).getRotation(), Orientation(0, 0, 0));
+    EXPECT_FLOAT_EQ(trajectory.waypoints.back().time, 4.0f);
+}
+
+TEST(Trajectory6d, negate_roll_preserves_pitch_yaw_positions_and_waypoint_times)
+{
+    const Trajectory6D<3> original{
+        {{{.pose = Transform(1, 2, 3, 0.7f, 0.2f, -0.4f), .time = 0.0f},
+          {.pose = Transform(4, 5, 6, -0.5f, -0.3f, 0.6f), .time = 2.0f},
+          {.pose = Transform(7, 8, 9, 0, 0.4f, -0.8f), .time = 4.0f}}}};
+    for (float time : {-1.0f, 0.0f, 0.5f, 1.0f, 2.0f, 3.0f, 4.0f, 5.0f})
+    {
+        const Transform normal = original.atTime(time);
+        const Transform flipped = original.atTime(time, true);
+        const auto& before = normal.getRotation();
+        const auto& after = flipped.getRotation();
+        EXPECT_NEAR(after.roll(), -before.roll(), EPS);
+        EXPECT_NEAR(after.pitch(), before.pitch(), EPS);
+        EXPECT_NEAR(after.yaw(), before.yaw(), EPS);
+        expectEq(flipped.getTranslation(), normal.getTranslation());
+        // Roll is about tool +X, so mirroring roll must not change the approach axis.
+        expectEq(after.matrix() * Vector(1, 0, 0), before.matrix() * Vector(1, 0, 0));
+    }
+    EXPECT_FLOAT_EQ(original.waypoints.front().time, 0.0f);
+    EXPECT_FLOAT_EQ(original.waypoints.back().time, 4.0f);
+    expectStaticEq(original.waypoints.front().pose, Transform(1, 2, 3, 0.7f, 0.2f, -0.4f));
+    expectStaticEq(original.waypoints.back().pose, Transform(7, 8, 9, 0, 0.4f, -0.8f));
+}
+
+TEST(Trajectory6d, negate_roll_is_applied_after_rdf_tangent_orientation_generation)
+{
+    using namespace aruwsrc::engineer::algorithms;
+    const std::array positions{
+        Position(-0.0302f, 0.0061f, 0.3474f),
+        Position(0.2131f, 0.0110f, 0.3562f)};
+    const std::array tangents{
+        Vector(0.9891f, -0.1441f, 0.0302f),
+        Vector(0.9743f, 0.1502f, 0.1677f)};
+    const Transform chassisToOptical = EngineerTransforms::getHypotheticalChassisToTurretYaw(0.0f)
+                                           .composeStatic(TURRET_YAW_TO_REALSENSE)
+                                           .composeStatic(REALSENSE_MOUNT_TO_OPTICAL);
+    Trajectory6D<2> original;
+    original.setFromPositionsAndTangents(positions, tangents, 4.0f, chassisToOptical);
+    for (float time : {0.0f, 0.7f, 2.0f, 3.2f, 4.0f, 5.0f})
+    {
+        const Transform normal = original.atTime(time);
+        const Transform flipped = original.atTime(time, true);
+        const auto& before = normal.getRotation();
+        const auto& after = flipped.getRotation();
+        EXPECT_NEAR(after.roll(), -before.roll(), EPS);
+        EXPECT_NEAR(after.pitch(), before.pitch(), EPS);
+        EXPECT_NEAR(after.yaw(), before.yaw(), EPS);
+        expectEq(flipped.getTranslation(), normal.getTranslation());
+    }
+}
+
+TEST(Trajectory6d, single_waypoint_roll_inversion_applies_at_all_sample_times)
+{
+    const Trajectory6D<1> trajectory{
+        {{{.pose = Transform(0.5f, 0.1f, 0.6f, 0.7f, 0.2f, -0.3f), .time = 4.0f}}}};
+    for (float time : {-1.0f, 0.0f, 2.0f, 4.0f, 5.0f})
+    {
+        expectStaticEq(
+            trajectory.atTime(time, true),
+            Transform(0.5f, 0.1f, 0.6f, -0.7f, 0.2f, -0.3f));
+    }
+}
+
+TEST(Trajectory6d, transformed_copy_rotates_and_translates_poses_without_changing_times_or_input)
+{
+    const Trajectory6D<2> cameraTrajectory{
+        {{{.pose = Transform(1, 0, 0, 0.1f, 0, 0), .time = 1.0f},
+          {.pose = Transform(2, 0, 0, 0.3f, 0, 0), .time = 3.0f}}}};
+    const Transform chassisToCamera(0.2f, 0.3f, 0.4f, 0, 0, M_PI_2);
+
+    const auto chassisTrajectory = cameraTrajectory.transformedBy(chassisToCamera);
+
+    expectStaticEq(
+        chassisTrajectory.waypoints.front().pose,
+        Transform(0.2f, 1.3f, 0.4f, 0.1f, 0, M_PI_2));
+    expectStaticEq(
+        chassisTrajectory.waypoints.back().pose,
+        Transform(0.2f, 2.3f, 0.4f, 0.3f, 0, M_PI_2));
+    EXPECT_FLOAT_EQ(chassisTrajectory.waypoints.front().time, 1.0f);
+    EXPECT_FLOAT_EQ(chassisTrajectory.waypoints.back().time, 3.0f);
+    expectStaticEq(cameraTrajectory.waypoints.front().pose, Transform(1, 0, 0, 0.1f, 0, 0));
+    expectStaticEq(cameraTrajectory.waypoints.back().pose, Transform(2, 0, 0, 0.3f, 0, 0));
+    expectStaticEq(
+        chassisTrajectory.atTime(2.0f),
+        chassisToCamera.composeStatic(cameraTrajectory.atTime(2.0f)));
+}
+
 TEST(Trajectory6d, three_waypoints_interpolate_each_segment_and_shared_endpoint)
 {
     Trajectory6D<3> trajectory{
@@ -333,6 +773,34 @@ TEST_F(TrajectoryIKCommandTest, initializes_controllers_and_starts_at_first_pose
     expectEq(command.getDesiredPose(), trajectory.waypoints.front().pose);
 }
 
+TEST_F(TrajectoryIKCommandTest, roll_inversion_applies_during_initialization_and_playback)
+{
+    trajectory.waypoints.front().pose.updateRotation(0.7f, 0.2f, 0.3f);
+    trajectory.waypoints.back().pose.updateRotation(-0.5f, -0.3f, -0.7f);
+    TestTrajectoryIKCommand flippedCommand{
+        identity,
+        identity,
+        turret,
+        extension,
+        wrist,
+        yawController,
+        pitchController,
+        trajectory,
+        true,
+        true};
+    flippedCommand.initialize();
+    expectStaticEq(flippedCommand.getDesiredPose(), trajectory.atTime(0.0f, true));
+    clock.time += 1000;
+    flippedCommand.updateBaseToFollowerDesired();
+    expectStaticEq(flippedCommand.getDesiredPose(), trajectory.atTime(1.0f, true));
+    const auto normalPose = trajectory.atTime(1.0f);
+    const auto& flippedPose = flippedCommand.getDesiredPose();
+    EXPECT_NEAR(flippedPose.getRotation().roll(), -normalPose.getRotation().roll(), EPS);
+    EXPECT_NEAR(flippedPose.getRotation().pitch(), normalPose.getRotation().pitch(), EPS);
+    EXPECT_NEAR(flippedPose.getRotation().yaw(), normalPose.getRotation().yaw(), EPS);
+    expectEq(flippedPose.getTranslation(), normalPose.getTranslation());
+}
+
 TEST_F(TrajectoryIKCommandTest, encoder_start_pose_does_not_step_yaw_when_imu_reference_differs)
 {
     NiceMock<tap::mock::Odometry2DInterfaceMock> odometry;
@@ -369,6 +837,66 @@ TEST_F(TrajectoryIKCommandTest, encoder_start_pose_does_not_step_yaw_when_imu_re
             0,
             EPS);
     }
+}
+
+TEST_F(TrajectoryIKCommandTest, camera_trajectory_uses_encoder_yaw_and_freezes_until_recaptured)
+{
+    using namespace aruwsrc::engineer::algorithms;
+    NiceMock<tap::mock::Odometry2DInterfaceMock> odometry;
+    NiceMock<tap::mock::AbstractImuMock> chassisImu, turretImu;
+    EngineerTransforms
+        transforms(odometry, chassisImu, turret, turretImu, extension, wrist, extension);
+    const Trajectory6D<2> cameraTrajectory = trajectory;
+    EXPECT_CALL(turretImu, getYaw()).Times(0);
+    EXPECT_CALL(turretImu, getPitch()).Times(0);
+
+    for (float measuredYaw : {0.0f, 0.7f, -0.7f, 3.13f, -3.13f})
+    {
+        ON_CALL(*yawMotor.getEncoder(), getPosition())
+            .WillByDefault(Return(tap::algorithms::Angle(measuredYaw)));
+        yaw.updateMotorAngle();
+        const Transform expectedChassisToCamera =
+            Transform(CHASSIS_TO_TURRET_YAW_POS, Orientation(0, 0, measuredYaw))
+                .composeStatic(TURRET_YAW_TO_REALSENSE);
+        expectStaticEq(transforms.getChassisToRealsense(), expectedChassisToCamera);
+        trajectory = cameraTrajectory.transformedBy(transforms.getChassisToRealsense());
+        command.initialize();
+        expectStaticEq(
+            command.getDesiredPose(),
+            expectedChassisToCamera.composeStatic(cameraTrajectory.waypoints.front().pose));
+
+        // Camera motion after capture must not drag the trajectory around with it.
+        ON_CALL(*yawMotor.getEncoder(), getPosition())
+            .WillByDefault(Return(tap::algorithms::Angle(measuredYaw + 0.2f)));
+        yaw.updateMotorAngle();
+        clock.time += 1000;
+        command.updateBaseToFollowerDesired();
+        expectStaticEq(
+            command.getDesiredPose(),
+            expectedChassisToCamera.composeStatic(cameraTrajectory.atTime(1.0f)));
+    }
+}
+
+TEST_F(TrajectoryIKCommandTest, xyz_command_finishes_at_total_time_with_zero_chassis_orientation)
+{
+    const std::array positions{Position(0.3f, 0, 0.5f), Position(0.5f, 0.1f, 0.6f)};
+    const Transform chassisToCamera(0.1f, 0.1f, 0.2f, 0.1f, 0.2f, 0.3f);
+    trajectory = Trajectory6D<2>::fromPositions(positions, 5.0f, chassisToCamera);
+    command.initialize();
+    clock.time += 2500;
+    command.execute();
+    // Readback includes the wrist compensation performed by IK, not just the input orientation.
+    expectEq(command.getDesiredPose().getRotation(), Orientation(0, 0, 0));
+    EXPECT_FALSE(command.isFinished());
+    clock.time = 5999;
+    EXPECT_FALSE(command.isFinished());
+    clock.time = 6000;
+    EXPECT_TRUE(command.isFinished());
+    command.updateBaseToFollowerDesired();
+    expectEq(command.getDesiredPose().getRotation(), Orientation(0, 0, 0));
+    expectEq(
+        command.getDesiredPose().getTranslation(),
+        chassisToCamera.applyReverse(positions.back()));
 }
 
 TEST_F(TrajectoryIKCommandTest, finishes_at_endpoint_and_samples_safely_after_overrun)

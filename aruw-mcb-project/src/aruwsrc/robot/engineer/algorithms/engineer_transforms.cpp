@@ -85,6 +85,13 @@ EngineerTransforms::Transform EngineerTransforms::getChassisToEndEffector() cons
         .composeStatic(WRIST_TO_END_EFFECTOR);
 }
 
+EngineerTransforms::Transform EngineerTransforms::getChassisToRealsense() const
+{
+    return getHypotheticalChassisToTurretYaw(
+               turret.yawMotor.getChassisFrameMeasuredAngle().getWrappedValue())
+        .composeStatic(TURRET_YAW_TO_REALSENSE);
+}
+
 void EngineerTransforms::updateTransforms()
 {
     modm::Location2D chassisPose = chassisOdometry.getCurrentLocation2D();

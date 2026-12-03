@@ -97,6 +97,12 @@ public:
      */
     Transform getChassisToEndEffector() const;
 
+    /**
+     * Camera mount pose relative to the chassis, using the measured turret yaw encoder.
+     * Uses the same encoder reference as chassis-frame IK, without the world/IMU heading.
+     */
+    Transform getChassisToRealsense() const;
+
     inline const Transform& getCubeStore1ToEndEffector() const { return cubeStore1ToEndEffector; }
     inline const Transform& getCubeStore2ToEndEffector() const { return cubeStore2ToEndEffector; }
     inline const Transform& getEndEffectorToCubeDist() const { return endEffectorToCubeDist; }

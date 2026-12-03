@@ -45,13 +45,20 @@ static const tap::algorithms::transforms::Transform TURRET_YAW_TO_CUBE_STORE_FRA
     0,
     modm::toRadian(35.6),
     0);
+// Physical mount rotation relative to turret yaw: roll -90 degrees, pitch/yaw zero.
+// The optical RDF axis convention is handled separately by REALSENSE_MOUNT_TO_OPTICAL.
 static const tap::algorithms::transforms::Transform TURRET_YAW_TO_REALSENSE(
-    -0.10106,
-    0.0875,
-    0.28883,
+    tap::algorithms::transforms::Position(0.09f, 0.0f, 0.08f),
+    tap::algorithms::transforms::Orientation(modm::toRadian(-90.0f), 0.0f, 0.0f));
+// The calibrated RealSense mount frame is forward/left/up (FLU). The optical frame is
+// right/down/forward (RDF): p_mount = (z_optical, -x_optical, -y_optical).
+static const tap::algorithms::transforms::Transform REALSENSE_MOUNT_TO_OPTICAL(
     0,
-    modm::toRadian(-25),
-    0);
+    0,
+    0,
+    -M_PI_2,
+    0,
+    -M_PI_2);
 static const tap::algorithms::transforms::Transform CUBE_STORE_FRAME_TO_CUBE_DIST(0, 0, 0, 0, 0, 0);
 inline constexpr float CUBE_STORE_RADIUS = 0.27100;
 inline constexpr float CUBE_STORE_RADIUS_ANGLE = modm::toRadian(72);
