@@ -26,7 +26,7 @@ using namespace tap::display;
 #ifdef SSH1106_OLED
 #define ENTRIES 7
 #else
-#define ENTRIES 17
+#define ENTRIES 18
 #endif
 
 namespace aruwsrc
@@ -42,7 +42,9 @@ MainMenu::MainMenu(
     aruwsrc::communication::mcb_lite::MCBLite* mcbLite1,
     aruwsrc::communication::mcb_lite::MCBLite* mcbLite2,
     communication::can::cap_bank::CapacitorBank* capacitorBank,
-    aruwsrc::communication::rtt::RttTelemetry* rttTelemetry)
+    aruwsrc::communication::rtt::RttTelemetry* rttTelemetry,
+    tap::algorithms::odometry::Odometry2DInterface* odometry
+    )
     : modm::StandardMenu<tap::display::DummyAllocator<modm::IAbstractView>>(stack, MAIN_MENU_ID),
       drivers(drivers),
       imuCalibrateMenu(stack, drivers),
@@ -64,13 +66,15 @@ MainMenu::MainMenu(
       sentryStrategyMenu(stack, visionCoprocessor),
       capBankMenu(stack, capacitorBank),
       rttMenu(stack, rttTelemetry),
+      odometryMenu(stack, drivers, odometry),
       visionCoprocessor(visionCoprocessor),
       turretMCBCanCommBus1(turretMCBCanCommBus1),
       turretMCBCanCommBus2(turretMCBCanCommBus2),
       mcbLite1(mcbLite1),
       mcbLite2(mcbLite2),
       capacitorBank(capacitorBank),
-      rttTelemetry(rttTelemetry)
+      rttTelemetry(rttTelemetry),
+      odometry(odometry)
 {
 }
 
@@ -109,6 +113,11 @@ void MainMenu::initialize()
         modm::MenuEntryCallback<DummyAllocator<modm::IAbstractView>>(
             this,
             &MainMenu::addMotorMenuCallback));
+    addEntry(
+        OdometryMenu::getMenuName(),
+        modm::MenuEntryCallback<DummyAllocator<modm::IAbstractView>>(
+            this,
+            &MainMenu::addOdometryMenuCallback));
 #if defined(TARGET_ENGINEER) || defined(TARGET_DART)
     addEntry(
         LimitSwitchMenu::getMenuName(),
@@ -176,7 +185,8 @@ void MainMenu::initialize()
         modm::MenuEntryCallback<DummyAllocator<modm::IAbstractView>>(
             this,
             &MainMenu::addRttMenuCallback));
-
+   
+        
     setTitle("Main Menu");
 }
 
@@ -301,6 +311,10 @@ void MainMenu::addRttMenuCallback()
     getViewStack()->push(rttm);
 }
 
+void MainMenu::addOdometryMenuCallback(){
+    OdometryMenu* om = new(&odometryMenu) OdometryMenu(getViewStack(), drivers, odometry);
+    getViewStack()->push(om);
+}
 }  // namespace display
 
 }  // namespace aruwsrc

@@ -860,6 +860,7 @@ void initializeSubsystems()
     voltageCurrentSensor.initialize();
     chassis.initialize();
     odometrySubsystem.initialize();
+    drivers()->oledDisplay.setOdometry(&odometrySubsystem);
     agitator.initialize();
     frictionWheels.initialize();
     clientDisplay.initialize();

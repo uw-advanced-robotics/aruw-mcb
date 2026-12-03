@@ -78,7 +78,8 @@ public:
               nullptr,
               nullptr,
               &capacitorBank,
-              &rttTelemetry),
+              &rttTelemetry,
+              nullptr),
           turretMCBCanCommBus1(this, tap::can::CanBus::CAN_BUS1),
           turretMCBCanCommBus2(this, tap::can::CanBus::CAN_BUS2),
           capacitorBank(

@@ -30,6 +30,7 @@
 #include "aruwsrc/communication/can/cap-bank/capacitor_bank.hpp"
 #include "aruwsrc/communication/serial/vision_coprocessor.hpp"
 #include "modm/ui/menu/standard_menu.hpp"
+#include "tap/algorithms/odometry/odometry_2d_interface.hpp"
 
 #include "about_menu.hpp"
 #include "autotune_menu.hpp"
@@ -43,6 +44,7 @@
 #include "sentry_strategy_menu.hpp"
 #include "turret_mcb_menu.hpp"
 #include "vision_coprocessor_menu.hpp"
+#include "odometry_menu.hpp"
 
 namespace aruwsrc
 {
@@ -65,7 +67,9 @@ public:
         aruwsrc::communication::mcb_lite::MCBLite *mcbLite1,
         aruwsrc::communication::mcb_lite::MCBLite *mcbLite2,
         communication::can::cap_bank::CapacitorBank *capacitorBank,
-        aruwsrc::communication::rtt::RttTelemetry *rttTelemetry);
+        aruwsrc::communication::rtt::RttTelemetry *rttTelemetry,
+        tap::algorithms::odometry::Odometry2DInterface *odometry
+    );
 
     virtual ~MainMenu() = default;
 
@@ -98,6 +102,7 @@ private:
     SentryStrategyMenu sentryStrategyMenu;
     CapacitorBankMenu capBankMenu;
     RttMenu rttMenu;
+    OdometryMenu odometryMenu;
     communication::serial::VisionCoprocessor *visionCoprocessor;
     communication::can::TurretMCBCanComm *turretMCBCanCommBus1;
     communication::can::TurretMCBCanComm *turretMCBCanCommBus2;
@@ -105,6 +110,7 @@ private:
     aruwsrc::communication::mcb_lite::MCBLite *mcbLite2;
     communication::can::cap_bank::CapacitorBank *capacitorBank;
     aruwsrc::communication::rtt::RttTelemetry *rttTelemetry;
+    tap::algorithms::odometry::Odometry2DInterface *odometry;
 
     void addImuCalibrateMenuCallback();
     void addAutotuneMenuCallback();
@@ -126,6 +132,7 @@ private:
     void addMCBLiteMenu2Callback();
     void addCapacitorBankMenuCallback();
     void addRttMenuCallback();
+    void addOdometryMenuCallback();
 };  // class MainMenu
 }  // namespace display
 }  // namespace aruwsrc

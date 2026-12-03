@@ -38,6 +38,7 @@
 #include "aruwsrc/communication/serial/vision_coprocessor.hpp"
 #include "aruwsrc/control/chassis/constants/chassis_constants.hpp"
 #include "aruwsrc/control/control_operator_interface.hpp"
+
 #include "aruwsrc/display/oled_display.hpp"
 
 #endif
@@ -64,7 +65,8 @@ public:
               nullptr,
               nullptr,
               &capacitorBank,
-              &rttTelemetry),
+              &rttTelemetry,
+              nullptr),
           turretMCBCanCommBus1(this, tap::can::CanBus::CAN_BUS1),
           capacitorBank(
               this,
