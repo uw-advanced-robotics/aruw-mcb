@@ -53,7 +53,7 @@ public:
     AutoNavCommand(
         const tap::Drivers& drivers,
         chassis::HolonomicChassisSubsystem& chassis,
-        aruwsrc::control::chassis::ChassisAutoNavController& autoNavController,
+        aruwsrc::control::chassis::controller::ChassisAutoNavController& autoNavController,
         bool autoNavOnlyInGame = false,
         bool beybladeEnabled = true,
         bool ends = false);

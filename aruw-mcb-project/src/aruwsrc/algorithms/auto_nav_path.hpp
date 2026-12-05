@@ -71,7 +71,7 @@ public:
      */
     float positionToClosestParameter(const tap::algorithms::transforms::Position pos) const;
 
-    float estimateRobotProgress(const Position robotPos, const float lastRobotParam) const;
+    float estimateRobotProgress(const tap::algorithms::transforms::Position robotPos, const float lastRobotParam) const;
 
     /**
      * Returns the point the given distance along the path.
@@ -85,7 +85,7 @@ public:
      */
     bool hasChanged() const;
 
-    Position* getFinalPosition();
+    tap::algorithms::transforms::Position* getFinalPosition();
 
     inline void clearPathChanged() { pathChanged = false; }
 

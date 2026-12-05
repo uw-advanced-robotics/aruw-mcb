@@ -34,7 +34,7 @@ namespace control::chassis
 AutoNavCommand::AutoNavCommand(
     const tap::Drivers& drivers,
     chassis::HolonomicChassisSubsystem& chassis,
-    aruwsrc::control::chassis::ChassisAutoNavController& autoNavController,
+    aruwsrc::control::chassis::controller::ChassisAutoNavController& autoNavController,
     bool autoNavOnlyInGame,
     bool beybladeEnabled,
     bool ends)

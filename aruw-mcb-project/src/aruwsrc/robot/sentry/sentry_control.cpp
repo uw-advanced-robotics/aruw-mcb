@@ -340,7 +340,7 @@ aruwsrc::control::cap_bank::CapBankSubsystem capBankSubsystem(
 // The sentry has no operator toggle, so its default command keeps the cap bank enabled.
 aruwsrc::control::cap_bank::SentryCapBankCommand sentryCapBankCommand(drivers(), capBankSubsystem);
 
-aruwsrc::control::chassis::ChassisAutoNavController autoNavController(
+aruwsrc::control::chassis::controller::ChassisAutoNavController autoNavController(
     *drivers(),
     chassis,
     transformAdapter.getWorldToChassis(),

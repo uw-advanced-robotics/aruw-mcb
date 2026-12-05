@@ -47,7 +47,7 @@ public:
 
         if (telemetry != nullptr)
         {
-            const Transform& worldToChassis = transformer.getWorldToChassis();
+            const tap::algorithms::transforms::Transform& worldToChassis = transformer.getWorldToChassis();
             telemetry->logSignal(
                 "o",
                 worldToChassis.getX(),

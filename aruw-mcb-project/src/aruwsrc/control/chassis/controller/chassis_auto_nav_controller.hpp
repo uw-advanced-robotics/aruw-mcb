@@ -78,7 +78,7 @@ public:
 
     bool atSetpoint();
 
-    void pushPoint(Position newPoint);
+    void pushPoint(tap::algorithms::transforms::Position newPoint);
     // Sets the maximum speed the chassis moves at, in units of Meters per Second
     inline void setDesiredSpeed(float speed) { this->translateSpeedRamp.setTarget(speed); }
 
@@ -92,6 +92,7 @@ private:
 
     tap::arch::MilliTimeout pathTransitionTimeout;
 
+    tap::algorithms::Ramp translateSpeedRamp;
     aruwsrc::control::cap_bank::CapBankSubsystem* capBankSubsystem;
 
     float desiredSpeed = 0;

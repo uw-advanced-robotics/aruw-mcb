@@ -27,7 +27,7 @@
 
 #include "aruwsrc/algorithms/auto_nav_path.hpp"
 #include "aruwsrc/control/chassis/auto_nav_command.hpp"
-#include "aruwsrc/control/chassis/chassis_auto_nav_controller.hpp"
+#include "aruwsrc/control/chassis/controller/chassis_auto_nav_controller.hpp"
 #include "aruwsrc/control/chassis/holonomic_chassis_subsystem.hpp"
 
 namespace aruwsrc::control::chassis
@@ -39,7 +39,7 @@ public:
     FixedPathAutoNavCommand(
         const tap::Drivers& drivers,
         chassis::HolonomicChassisSubsystem& chassis,
-        aruwsrc::control::chassis::ChassisAutoNavController& autoNavController,
+        aruwsrc::control::chassis::controller::ChassisAutoNavController& autoNavController,
         const Container& pathPoints,
         float desiredSpeed,
         bool autoNavOnlyInGame = false,
@@ -64,7 +64,7 @@ public:
     const char* getName() const override { return "fixed path autonav command"; }
 
 private:
-    aruwsrc::control::chassis::ChassisAutoNavController& autoNavController;
+    aruwsrc::control::chassis::controller::ChassisAutoNavController& autoNavController;
     aruwsrc::algorithms::AutoNavPath path;
     float desiredSpeed;
 };  // class FixedPathAutoNavCommand
