@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025 Advanced Robotics at the University of Washington <robomstr@uw.edu>
+ * Copyright (c) 2026-2027 Advanced Robotics at the University of Washington <robomstr@uw.edu>
  *
  * This file is part of aruw-mcb.
  *
@@ -17,147 +17,241 @@
  * along with aruw-mcb.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include "aruwsrc/robot/engineer/wrist/wrist_subsystem.hpp"
+#include "wrist_subsystem.hpp"
+
+#include "tap/algorithms/math_user_utils.hpp"
+
+#include "aruwsrc/robot/engineer/engineer_wrist_constants.hpp"
+
+#define ts this
 
 using namespace tap::algorithms::transforms;
+
+using tap::algorithms::ACCELERATION_GRAVITY;
 using tap::algorithms::CMSISMat;
 
 namespace aruwsrc::engineer::wrist
 {
 WristSubsystem::WristSubsystem(
-    tap::Drivers *drivers,
-    tap::motor::MotorInterface &motorLeft,
-    tap::motor::MotorInterface &motorRight,
-    tap::encoder::EncoderInterface &encoderPitch,
-    tap::encoder::EncoderInterface &encoderYaw,
+    tap::Drivers* drivers,
+    tap::motor::MotorInterface& motorDifferential1,
+    tap::motor::MotorInterface& motorDifferential2,
+    tap::motor::MotorInterface& motorTheta3,
+    tap::encoder::EncoderInterface& encoderTheta2,
     const WristConfig config)
     : tap::control::Subsystem(drivers),
-      motorLeft(motorLeft),
-      motorRight(motorRight),
-      encoderPitch(encoderPitch),
-      encoderYaw(encoderYaw),
-      pidPitch(config.pitchPidConfig),
-      pidYaw(config.yawPidConfig),
       config(config),
-      setpointPitch(0),
-      setpointYaw(0)
+      gravityCompConfig(std::nullopt),
+      motorDifferential1(motorDifferential1),
+      motorDifferential2(motorDifferential2),
+      motorTheta3(motorTheta3),
+      encoderTheta2(encoderTheta2),
+      setpointTheta1(tap::algorithms::Angle(0)),
+      setpointTheta2(0),
+      setpointTheta3(tap::algorithms::Angle(0)),
+      pidTheta1(config.theta1PidConfig),
+      pidTheta2(config.theta2PidConfig),
+      pidTheta3(config.theta3PidConfig),
+      lastMotor1Pos(0.0),
+      lastMotor2Pos(0.0),
+      lastMotor3Pos(0.0)
 {
+    ts->motorDifferential2 = motorDifferential2;
 }
 
-void WristSubsystem::setSetpointPitch(float setpoint)
+float WristSubsystem::getTheta1() const
 {
-    setpointPitch = std::clamp(setpoint, config.minPitch, config.maxPitch);
+    return motorDifferential1.getEncoder()->getPosition().getUnwrappedValue();
+}
+float WristSubsystem::getTheta2() const { return encoderTheta2.getPosition().getUnwrappedValue(); }
+float WristSubsystem::getTheta3() const
+{
+    return -motorTheta3.getEncoder()->getPosition().minDifference(0);
 }
 
-void WristSubsystem::setSetpointYaw(float setpoint)
+void WristSubsystem::setSetpointTheta1(float setpoint)
 {
-    if (config.minYaw == config.maxYaw)
-        setpointYaw = setpoint;
-    else
-        setpointYaw = std::clamp(setpoint, config.minYaw, config.maxYaw);
+    setpointTheta1.setUnwrappedValue(setpoint);
+}
+void WristSubsystem::setSetpointTheta2(float setpoint)
+{
+    int status;
+    setpointTheta2 = tap::algorithms::WrappedFloat::limitValue(
+        tap::algorithms::WrappedFloat(setpoint, -M_PI, M_PI),
+        config.theta2Min,
+        config.theta2Max,
+        &status);
+}
+void WristSubsystem::setSetpointTheta3(float setpoint)
+{
+    setpointTheta3.setUnwrappedValue(setpoint);
 }
 
-float WristSubsystem::getPitch() { return encoderPitch.getPosition().getUnwrappedValue(); }
+void WristSubsystem::homeTheta3(float pos) { motorTheta3.getEncoder()->resetEncoderValue(pos); }
 
-float WristSubsystem::getYaw() { return encoderYaw.getPosition().getUnwrappedValue(); }
-
-bool WristSubsystem::atSetpointPitch(float epsilon)
+void WristSubsystem::setSetpointOrientation(tap::algorithms::transforms::Orientation setpoint)
 {
-    return tap::algorithms::compareFloatClose(setpointPitch, getPitch(), epsilon);
+    float theta1 = atan2f(setpoint.matrix().data[3], -setpoint.matrix().data[6]);
+    // clamp pitch to prevent gimbal lock
+    float theta2 = std::clamp(
+        acosf(setpoint.matrix().data[0]),
+        (float)(-M_PI_2 + GIMBAL_LOCK_THRESHOLD),
+        (float)(M_PI_2 - GIMBAL_LOCK_THRESHOLD));
+    float theta3 = atan2f(setpoint.matrix().data[1], setpoint.matrix().data[2]);
+    setSetpointTheta1(theta1);
+    setSetpointTheta2(theta2);
+    setSetpointTheta3(theta3);
 }
 
-bool WristSubsystem::atSetpointYaw(float epsilon)
+bool WristSubsystem::atSetpointTheta1(float epsilon) const
 {
-    return tap::algorithms::compareFloatClose(setpointYaw, getYaw(), epsilon);
+    return std::abs(motorDifferential1.getEncoder()->getPosition().minDifference(setpointTheta1)) <
+           epsilon;
 }
 
-bool WristSubsystem::atSetpoint()
+bool WristSubsystem::atSetpointTheta2(float epsilon) const
 {
-    return atSetpointPitch(config.epsilon) && atSetpointYaw(config.epsilon);
+    return std::abs(encoderTheta2.getPosition().minDifference(setpointTheta2)) < epsilon;
+}
+
+bool WristSubsystem::atSetpointTheta3(float epsilon) const
+{
+    return std::abs(motorTheta3.getEncoder()->getPosition().minDifference(setpointTheta3)) <
+           epsilon;
+}
+
+bool WristSubsystem::atSetpoint() const
+{
+    return atSetpointTheta1(config.epsilon) && atSetpointTheta2(config.epsilon) &&
+           atSetpointTheta3(config.epsilon);
 }
 
 void WristSubsystem::initialize()
 {
-    motorLeft.initialize();
-    motorRight.initialize();
-    encoderPitch.initialize();
-    encoderYaw.initialize();
+    motorDifferential1.initialize();
+    motorDifferential2.initialize();
+    motorTheta3.initialize();
+    encoderTheta2.initialize();
 }
 
 void WristSubsystem::refresh()
 {
-    if (!encoderPitch.isOnline() || !encoderYaw.isOnline())
+    if (!isOnline())
     {
-        motorLeft.setDesiredOutput(0);
-        motorRight.setDesiredOutput(0);
+        motorDifferential1.setDesiredOutput(0);
+        motorDifferential2.setDesiredOutput(0);
+        motorTheta3.setDesiredOutput(0);
         return;
     }
 
-    CMSISMat<3, 1> gantryToCOMTranslation =
-        computeWristToCOM(getYaw(), getPitch(), COM_POS).getTranslation().coordinates();
+    float theta1Error =
+        motorDifferential1.getEncoder()->getPosition().minDifference(setpointTheta1);
+    float theta2Error = encoderTheta2.getPosition().minDifference(setpointTheta2);
+    float errorTheta3 = motorTheta3.getEncoder()->getPosition().minDifference(setpointTheta3);
 
-    Vector gravityTorque(tap::algorithms::cross(
-        gantryToCOMTranslation,
-        CMSISMat<3, 1>({0, 0, -9.8f * WRIST_MASS_KG})));
+    pidOutTheta1 = pidTheta1.runController(
+        theta1Error,
+        motorDifferential1.getEncoder()->getVelocity(),
+        0.002f);
+    pidOutTheta2 = pidTheta2.runController(theta2Error, encoderTheta2.getVelocity(), 0.002f);
+    pidOutTheta3 =
+        pidTheta3.runController(errorTheta3, motorTheta3.getEncoder()->getVelocity(), 0.002f);
 
-    // we can compute the torque exerted on each joint by projecting the robot-space gravity torque
-    // into the joint axis subspace
-    Vector pitchAxis(0, 1, 0);
-    Vector yawAxis = Transform(0, 0, 0, 0, -getPitch(), 0).apply(Vector(0, 0, 1));
+    // gravity comp
+    Position mountingFrameToCOM =
+        gravityCompConfig->worldToMountingFrame.apply(gravityCompConfig->pointMass.location);
+    Vector mountRelativeGravityForce = gravityCompConfig->worldToMountingFrame.apply(
+        Vector(0, 0, -ACCELERATION_GRAVITY * gravityCompConfig->pointMass.mass));
+    Vector mountRelativeGravityTorque =
+        mountingFrameToCOM.toVector().cross(mountRelativeGravityForce);
 
-    // torque applied on each joint by gravity
-    float gravityPitchTorque = gravityTorque.dot(pitchAxis);
-    float gravityYawTorque = gravityTorque.dot(yawAxis);
+    theta1 = getTheta1();
+    theta2 = getTheta2();
+    theta3 = getTheta3();
 
-    // gravity torque halved because we have two motors
-    float outPitch = pidPitch.runController(
-                         encoderPitch.getPosition().minDifference(setpointPitch),
-                         encoderPitch.getVelocity(),
-                         2.0f) -
-                     gravityPitchTorque / 2 * M3508_TORQUE_CONSTANT;
+    Vector axisTheta1(1, 0, 0);
+    Vector axisTheta2(0, cosf(theta1), sinf(theta1));
+    Vector axisTheta3(cosf(theta2), sinf(theta1) * sinf(theta2), -cosf(theta1) * sinf(theta2));
 
-    // gear ratio only applied to gravity compensation here because pid was tuned without it
-    // gravity torque halved because we have two motors
-    float outYaw = pidYaw.runController(
-                       encoderYaw.getPosition().minDifference(setpointYaw),
-                       encoderYaw.getVelocity(),
-                       2.0f) -
-                   gravityYawTorque / 2 * M3508_TORQUE_CONSTANT * config.ratio;
+    float theta1GravityTorque = mountRelativeGravityTorque.dot(axisTheta1);
+    float theta2GravityTorque = mountRelativeGravityTorque.dot(axisTheta2);
+    float theta3GravityTorque = mountRelativeGravityTorque.dot(axisTheta3);
 
-    // differential
-    float outLeft = outYaw + outPitch;
-    float outRight = outYaw - outPitch;
+    // gravity torques from motors
+    g1 = theta1GravityTorque * gravityCompConfig->motor1TorqueConstant;
+    g21 = theta1GravityTorque * gravityCompConfig->motor2TorqueConstant;
+    g22 = theta2GravityTorque * gravityCompConfig->motor2TorqueConstant;
+    g3 = theta3GravityTorque * gravityCompConfig->motor3TorqueConstant;
 
-    motorLeft.setDesiredOutput(
-        std::clamp<int32_t>(outLeft, -config.maxMotorDesiredOutput, config.maxMotorDesiredOutput));
-    motorRight.setDesiredOutput(
-        std::clamp<int32_t>(outRight, -config.maxMotorDesiredOutput, config.maxMotorDesiredOutput));
+    outMotorDifferential1 = pidOutTheta1 - WRIST_THETA_1_GRAVITY_COMP_SCALE * g1;
+    outMotorDifferential2 =
+        pidOutTheta1 + pidOutTheta2 -
+        (WRIST_THETA_2_GRAVITY_COMP_SCALE * g22 + WRIST_THETA_1_GRAVITY_COMP_SCALE * g21);
+    outMotor3 = pidOutTheta3 - WRIST_THETA_3_GRAVITY_COMP_SCALE * g3;
+
+    motorDifferential1.setDesiredOutput(std::clamp<int32_t>(
+        outMotorDifferential1,
+        -config.maxMotorDesiredOutput,
+        config.maxMotorDesiredOutput));
+    motorDifferential2.setDesiredOutput(std::clamp<int32_t>(
+        outMotorDifferential2,
+        -config.maxMotorDesiredOutput,
+        config.maxMotorDesiredOutput));
+    motorTheta3.setDesiredOutput(std::clamp<int32_t>(
+        outMotor3,
+        -config.maxMotorDesiredOutput,
+        config.maxMotorDesiredOutput));
 }
 
 void WristSubsystem::refreshSafeDisconnect()
 {
-    motorLeft.setDesiredOutput(0);
-    motorRight.setDesiredOutput(0);
+    motorDifferential1.setDesiredOutput(0);
+    motorDifferential2.setDesiredOutput(0);
+    motorTheta3.setDesiredOutput(0);
 }
 
-Transform WristSubsystem::computeWristToCOM(
-    float yawJoint,
-    float pitchJoint,
-    tap::algorithms::transforms::Position COMPos) const
+bool WristSubsystem::isOnline() const
 {
-    Transform wristOrientation(
-        tap::algorithms::CMSISMat<3, 1>({0, 0, 0}),
-        tap::algorithms::CMSISMat<3, 3>(
-            {cosf(pitchJoint) * cosf(yawJoint),
-             -cosf(yawJoint) * sinf(pitchJoint),
-             sinf(pitchJoint),
-             sinf(yawJoint),
-             cosf(yawJoint),
-             0,
-             -sinf(pitchJoint) * cosf(yawJoint),
-             -sinf(pitchJoint) * sinf(yawJoint),
-             cosf(pitchJoint)}));
+    return motorDifferential1.isMotorOnline() && motorDifferential2.isMotorOnline() &&
+           motorTheta3.isMotorOnline() && encoderTheta2.isOnline();
+}
 
-    return wristOrientation.compose(Transform(COMPos, Orientation(0, 0, 0)));
+bool WristSubsystem::isWristMoving() const
+{
+    if (!isOnline()) return false;
+    // use external encoder for more accurate pitch/theta2 reading
+    return std::abs(motorDifferential1.getEncoder()->getVelocity()) > MOVING_VELOCITY_THRESHOLD ||
+           std::abs(encoderTheta2.getVelocity()) > MOVING_VELOCITY_THRESHOLD ||
+           std::abs(motorTheta3.getEncoder()->getVelocity()) > MOVING_VELOCITY_THRESHOLD;
+}
+
+Orientation WristSubsystem::getOrientation() const
+{
+    return getHypotheticalOrientation(getTheta1(), getTheta2(), getTheta3());
+}
+
+Orientation WristSubsystem::getHypotheticalOrientation(float theta1, float theta2, float theta3)
+{
+    float s1 = sinf(theta1), c1 = cosf(theta1);
+    float s2 = sinf(theta2), c2 = cosf(theta2);
+    float s3 = sinf(theta3), c3 = cosf(theta3);
+
+    float c1c3 = c1 * c3;
+    float s1c3 = s1 * c3;
+    float c1c2 = c1 * c2;
+    float s1c2 = s1 * c2;
+
+    return Orientation(tap::algorithms::CMSISMat<3, 3>(
+        {c2,
+         s2 * s3,
+         s2 * c3,
+
+         s1 * s2,
+         -s1 * s3 * c2 + c1c3,
+         -s1c2 * c3 - s3 * c1,
+
+         -c1 * s2,
+         s1c3 + s3 * c1c2,
+         -s1 * s3 + c1c2 * c3}));
 }
 }  // namespace aruwsrc::engineer::wrist

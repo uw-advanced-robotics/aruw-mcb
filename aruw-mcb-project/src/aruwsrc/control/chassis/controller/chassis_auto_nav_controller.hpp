@@ -41,10 +41,12 @@ public:
     const float LOOKAHEAD_DISTANCE = 0.2f;
 
     // how long the controller takes to smoothly transition to an updated path
-    const uint32_t PATH_TRANSITION_TIME_MILLIS = 400;
+    const uint32_t PATH_TRANSITION_TIME_MILLIS = 0;
 
     // distance from setpoint under which robot is considered "on target"
     const float POS_ERROR_THRESHOLD = 0.01;
+
+    const float MAX_TRANSLATION_ACCELERATION = 1.0f;
 
     inline ChassisAutoNavController(
         const tap::Drivers& drivers,
@@ -67,13 +69,18 @@ public:
     tap::algorithms::transforms::Vector runFrameRelativeTranslationController(
         const float maxSpeed) override;
 
+    void stop();
+    
     tap::algorithms::transforms::Position calculateSetPoint(
         tap::algorithms::transforms::Position current,
         float interpolationParameter,
         bool movementEnabled);
 
+    bool atSetpoint();
+
+    void pushPoint(Position newPoint);
     // Sets the maximum speed the chassis moves at, in units of Meters per Second
-    inline void setDesiredSpeed(float speed) { this->desiredSpeed = speed; }
+    inline void setDesiredSpeed(float speed) { this->translateSpeedRamp.setTarget(speed); }
 
     inline void attachPath(aruwsrc::algorithms::AutoNavPath* path) { this->path = path; }
 
