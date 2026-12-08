@@ -116,10 +116,5 @@ void SplashScreen::shortButtonPress(modm::MenuButtons::Button button)
 
 bool SplashScreen::hasChanged() { return !drawn; }
 
-
-void SplashScreen::setOdometry(tap::algorithms::odometry::Odometry2DInterface* odometry)
-{
-    this->odometry = odometry;
-}
 }  // namespace display
 }  // namespace aruwsrc

@@ -62,8 +62,6 @@ public:
 
     bool hasChanged() override;
 
-    void setOdometry(tap::algorithms::odometry::Odometry2DInterface* odometry);
-
     inline void resetHasChanged() { drawn = false; }
 
 private:

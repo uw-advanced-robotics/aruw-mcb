@@ -76,7 +76,6 @@ public:
      */
     mockable void updateMenu();
     
-    mockable void setOdometry(tap::algorithms::odometry::Odometry2DInterface *odometry);
 private:
     tap::display::OledButtonHandler::Button prevButton = tap::display::OledButtonHandler::NONE;
 

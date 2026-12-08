@@ -29,15 +29,15 @@ namespace aruwsrc
 namespace display
 {
 OledDisplay::OledDisplay(
-    tap::Drivers *drivers,
-    communication::serial::VisionCoprocessor *visionCoprocessor,
-    communication::can::TurretMCBCanComm *turretMCBCanCommBus1,
-    communication::can::TurretMCBCanComm *turretMCBCanCommBus2,
-    aruwsrc::communication::mcb_lite::MCBLite *mcbLite1,
-    aruwsrc::communication::mcb_lite::MCBLite *mcbLite2,
-    communication::can::cap_bank::CapacitorBank *capacitorBank,
-    aruwsrc::communication::rtt::RttTelemetry *rttTelemetry,
-    tap::algorithms::odometry::Odometry2DInterface* odometry)
+    tap::Drivers* drivers,
+    communication::serial::VisionCoprocessor* visionCoprocessor,
+    communication::can::TurretMCBCanComm* turretMCBCanCommBus1,
+    communication::can::TurretMCBCanComm* turretMCBCanCommBus2,
+    aruwsrc::communication::mcb_lite::MCBLite* mcbLite1,
+    aruwsrc::communication::mcb_lite::MCBLite* mcbLite2,
+    communication::can::cap_bank::CapacitorBank* capacitorBank,
+    aruwsrc::communication::rtt::RttTelemetry* rttTelemetry,
+    tap::algorithms::odometry::Odometry2DInterface* odometry=nullptr)
     : display(),
       viewStack(&display),
       buttonHandler(
@@ -105,11 +105,6 @@ void OledDisplay::updateMenu()
     prevButton = buttonPressed;
 
     viewStack.update();
-}
-
-void OledDisplay::setOdometry(tap::algorithms::odometry::Odometry2DInterface* odometry)
-{
-    splashScreen.setOdometry(odometry);
 }
 
 }  // namespace display
