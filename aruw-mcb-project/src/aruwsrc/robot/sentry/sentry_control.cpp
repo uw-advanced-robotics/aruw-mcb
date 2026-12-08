@@ -35,7 +35,6 @@
 #include "aruwsrc/control/agitator/constants/agitator_constants.hpp"
 #include "aruwsrc/control/agitator/unjam_spoke_agitator_command.hpp"
 #include "aruwsrc/control/agitator/velocity_agitator_subsystem.hpp"
-#include "aruwsrc/control/aruco/aruco_reset_subsystem.hpp"
 #include "aruwsrc/control/auto-aim/auto_aim_fire_rate_reselection_manager.hpp"
 #include "aruwsrc/control/autotune/freq_sweep_autotune.hpp"
 #include "aruwsrc/control/autotune/gravity_autotune.hpp"
@@ -322,13 +321,6 @@ SentryTransforms transformer(
 
 SentryTransformSubystem transformerSubsystem(*drivers(), transformer, &drivers()->rttTelemetry);
 SentryTransformAdapter transformAdapter(transformer);
-
-aruwsrc::control::aruco::ArucoResetSubsystem arucoResetSubsystem(
-    drivers(),
-    drivers()->visionCoprocessor,
-    odometrySubsystem,
-    transformAdapter,
-    &odometrySubsystem);
 
 aruwsrc::control::cap_bank::CapBankSubsystem capBankSubsystem(
     drivers(),
@@ -779,7 +771,6 @@ void initializeSubsystems()
     odometrySubsystem.initialize();
     cfOdometrySubsystem.initialize();
     transformerSubsystem.initialize();
-    arucoResetSubsystem.initialize();
     turretWidowFrictionWheels.initialize();
 
     turretWidowAgitator.initialize();
@@ -798,7 +789,6 @@ void registerSentrySubsystems(Drivers *drivers)
     drivers->commandScheduler.registerSubsystem(&odometrySubsystem);
     drivers->commandScheduler.registerSubsystem(&cfOdometrySubsystem);
     drivers->commandScheduler.registerSubsystem(&transformerSubsystem);
-    drivers->commandScheduler.registerSubsystem(&arucoResetSubsystem);
     drivers->commandScheduler.registerSubsystem(&clientDisplay);
 
     drivers->commandScheduler.registerSubsystem(&turretWidowFrictionWheels);

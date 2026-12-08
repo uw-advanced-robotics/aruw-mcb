@@ -73,6 +73,19 @@ void Holonomic4MotorChassisSubsystem::setDesiredOutput(float x, float y, float r
 modm::Matrix<float, 3, 1> state;
 void Holonomic4MotorChassisSubsystem::refresh()
 {
+    // Prevent velocityPid from saturating from braking at old speed when there is a feedback
+    // timeout
+    if (!allMotorsOnline())
+    {
+        for (int i = 0; i < getNumChassisMotors(); i++)
+        {
+            motors[i]->setDesiredOutput(0);
+            velocityPid[i].reset();
+        }
+        lastUpdateTime = tap::arch::clock::getTimeMilliseconds();
+        return;
+    }
+
     for (int i = 0; i < getNumChassisMotors(); i++)
     {
         updateMotorRpmPid(i);

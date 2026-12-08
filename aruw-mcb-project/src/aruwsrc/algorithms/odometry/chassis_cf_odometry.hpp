@@ -53,7 +53,8 @@ public:
         const tap::control::chassis::ChassisSubsystemInterface& chassisSubsystem,
         tap::algorithms::odometry::ChassisWorldYawObserverInterface& chassisYawObserver,
         tap::communication::sensors::imu::ImuInterface& imu,
-        const modm::Vector2f initPos);
+        const modm::Vector2f initPos,
+        float imuOffset = 0.0f);
 
     inline modm::Location2D<float> getCurrentLocation2D() const final { return location; }
 
@@ -76,8 +77,6 @@ public:
 
     void refresh() override { update(); }
 
-    void refreshSafeDisconnect() override { update(); }
-
     void overrideOdometryPosition(const float positionX, const float positionY)
     {
         location.setPosition(positionX, positionY);
@@ -88,6 +87,7 @@ private:
     tap::algorithms::odometry::ChassisWorldYawObserverInterface& chassisYawObserver;
     tap::communication::sensors::imu::ImuInterface& imu;
     const modm::Vector2f initPos;
+    float imuOffset;
 
     /// Chassis location in the world frame
     modm::Location2D<float> location;
@@ -98,10 +98,18 @@ private:
 
     /// Previous time `update` was called, in microseconds
     uint32_t prevTime = 0;
-
-    float chassisTrust = 1.0f;  // Trust in deadwheel odometry vs IMU
+    static constexpr float MAX_INTEGRATION_DT = 0.02f;
 
     void computeAccVelocities(float* acc_x_vel, float* acc_y_vel, float dt);
+
+    void transformImuAccels();
+
+    /// Trust in deadwheel odometry vs IMU
+    float chassisTrustFactor = 0.3f;
+    float acc_x_vel, acc_y_vel;
+    float chassis_x_vel, chassis_y_vel;
+    float acc_x, acc_y;
+    float imuYaw;
 };
 }  // namespace aruwsrc::algorithms::odometry
 

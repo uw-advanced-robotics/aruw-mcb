@@ -76,6 +76,10 @@ void ArucoResetSubsystem::processArducamData()
     vision.invalidateArducamArucoResetData();
 
     const VisionCoprocessor::ArucoResetPacket& poseData = resetData.data;
+    if (poseData.cameraToTagMagnitude > MAX_APRILTAG_DISTANCE)
+    {
+        return;
+    }
 
     modm::Quaternion q(poseData.quatW, poseData.quatX, poseData.quatY, poseData.quatZ);
     modm::Vector3f angles = eulerAnglesFromQuaternion(q);
@@ -112,11 +116,6 @@ void ArucoResetSubsystem::processArducamData()
 
     if (wheelEkfOdometry != nullptr)
     {
-        if (poseData.cameraToTagMagnitude > MAX_APRILTAG_DISTANCE)
-        {
-            return;
-        }
-
         FourWheelEKFOdometry::VisionPoseMeasurement visionMeasurement{};
         visionMeasurement.position = measuredPosition;
         visionMeasurement.positionVarianceX = positionVariance;
@@ -156,10 +155,18 @@ void ArucoResetSubsystem::fuseVisionPositionMeasurement(
         return;
     }
 
+    float curTagTrustX = std::clamp(
+        VISION_POSE_UNCERTAINTY / (VISION_POSE_UNCERTAINTY + positionVarianceX),
+        0.0f,
+        MAX_VISION_TRUST);
+    float curTagTrustY = std::clamp(
+        VISION_POSE_UNCERTAINTY / (VISION_POSE_UNCERTAINTY + positionVarianceY),
+        0.0f,
+        MAX_VISION_TRUST);
     float newX =
-        lowPassFilter(odometry.getCurrentLocation2D().getX(), measuredPosition.x, VISION_TRUST);
+        lowPassFilter(odometry.getCurrentLocation2D().getX(), measuredPosition.x, curTagTrustX);
     float newY =
-        lowPassFilter(odometry.getCurrentLocation2D().getY(), measuredPosition.y, VISION_TRUST);
+        lowPassFilter(odometry.getCurrentLocation2D().getY(), measuredPosition.y, curTagTrustY);
     odometry.overrideOdometryPosition(newX, newY);
 }
 

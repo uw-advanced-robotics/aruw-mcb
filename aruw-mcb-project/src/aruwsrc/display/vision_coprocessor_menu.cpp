@@ -297,49 +297,6 @@ int8_t VisionCoprocessorMenu::emitLines(modm::IOStream *stream, int8_t target) c
         }
     }
 
-    const VisionCoprocessor::ArucoResetData *arucoSources[] = {
-        &visionCoprocessor->getLastRealsenseArucoData(),
-        &visionCoprocessor->getLastArducamArucoData(),
-    };
-    const char *arucoLabels[] = {"RX rs", "RX ac"};
-    for (uint8_t source = 0; source < 2; source++)
-    {
-        const auto &aruco = *arucoSources[source];
-        if (selectLine(index, target) && stream != nullptr)
-        {
-            *stream << arucoLabels[source] << " upd:" << static_cast<int>(aruco.updated)
-                    << " tid:" << aruco.data.turretId;
-        }
-        if (selectLine(index, target) && stream != nullptr)
-        {
-            stream->printf(
-                "p: %.2f %.2f %.2f",
-                static_cast<double>(aruco.data.x),
-                static_cast<double>(aruco.data.y),
-                static_cast<double>(aruco.data.z));
-        }
-        if (selectLine(index, target) && stream != nullptr)
-        {
-            stream->printf(
-                "q: %.2f %.2f %.2f %.2f",
-                static_cast<double>(aruco.data.quatW),
-                static_cast<double>(aruco.data.quatX),
-                static_cast<double>(aruco.data.quatY),
-                static_cast<double>(aruco.data.quatZ));
-        }
-        if (selectLine(index, target) && stream != nullptr)
-        {
-            stream->printf(
-                "mag: %.2f ang: %.2f",
-                static_cast<double>(aruco.data.cameraToTagMagnitude),
-                static_cast<double>(aruco.data.cameraToTagAngle));
-        }
-        if (selectLine(index, target) && stream != nullptr)
-        {
-            *stream << "ts: " << static_cast<int64_t>(aruco.data.timestamp);
-        }
-    }
-
     const uint32_t setpointCount = visionCoprocessor->getLastAutoNavNumSetpoints();
     if (selectLine(index, target) && stream != nullptr)
     {

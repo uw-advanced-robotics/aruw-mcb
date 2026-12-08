@@ -22,11 +22,16 @@
 #ifdef ALL_STANDARDS
 
 #include <memory>
+#include <tuple>
+#include <vector>
 
+#include "tap/architecture/timeout.hpp"
 #include "tap/communication/sensors/encoder/can_encoder/can_encoder.hpp"
 #include "tap/communication/serial/ref_serial_transmitter.hpp"
+#include "tap/control/command_mapper.hpp"
 #include "tap/control/governor/governor_limited_command.hpp"
 #include "tap/control/governor/governor_with_fallback_command.hpp"
+#include "tap/control/instant_command.hpp"
 #include "tap/control/setpoint/commands/calibrate_command.hpp"
 #include "tap/control/setpoint/commands/move_integral_command.hpp"
 #include "tap/control/setpoint/commands/move_unjam_integral_comprised_command.hpp"
@@ -51,13 +56,11 @@
 #include "aruwsrc/control/agitator/multi_shot_cv_command.hpp"
 #include "aruwsrc/control/agitator/unjam_spoke_agitator_command.hpp"
 #include "aruwsrc/control/agitator/velocity_agitator_subsystem.hpp"
-#include "aruwsrc/control/aruco/aruco_reset_subsystem.hpp"
 #include "aruwsrc/control/autotune/freq_sweep_autotune.hpp"
 #include "aruwsrc/control/autotune/gravity_autotune.hpp"
 #include "aruwsrc/control/autotune/second_order_autotune.hpp"
 #include "aruwsrc/control/autotune/spring_autotune.hpp"
 #include "aruwsrc/control/buzzer/buzzer_subsystem.hpp"
-#include "aruwsrc/control/buzzer/note_sequence_command.hpp"
 #include "aruwsrc/control/buzzer/note_sequences.hpp"
 #include "aruwsrc/control/cap-bank/cap_bank_sprint_command.hpp"
 #include "aruwsrc/control/cap-bank/cap_bank_subsystem.hpp"
@@ -251,7 +254,8 @@ aruwsrc::algorithms::odometry::ChassisCFOdometry odometrySubsystem(
     drivers()->mpu6500,
     modm::Vector2f(
         aruwsrc::control::chassis::INITIAL_CHASSIS_POSITION_X,
-        aruwsrc::control::chassis::INITIAL_CHASSIS_POSITION_Y));
+        aruwsrc::control::chassis::INITIAL_CHASSIS_POSITION_Y),
+    aruwsrc::control::chassis::IMU_ANGULAR_OFFSET);
 
 // transforms
 StandardAndHeroTransformer transformer(odometrySubsystem, turret);
@@ -316,12 +320,6 @@ aruwsrc::control::cap_bank::CapBankSubsystem capBankSubsystem(
     drivers(),
     drivers()->capacitorBank,
     voltageCurrentSensor);
-
-aruwsrc::control::aruco::ArucoResetSubsystem arucoResetSubsystem(
-    drivers(),
-    drivers()->visionCoprocessor,
-    odometrySubsystem,
-    transformAdapter);
 
 tap::control::Subsystem dummySubsystem(drivers());
 
@@ -790,7 +788,6 @@ Trigger qPressed = TriggerHelpers::button(drivers(), Remote::Key::Q).toggleOnTru
 Trigger xPressed =
     TriggerHelpers::button(drivers(), Remote::Key::X).onTrue(&chassisAutorotateCommand);
 
-// since trigger doesn't have ownership
 Trigger leftMousePressed =
     TriggerHelpers::leftMouseButton(drivers()).whileTrue(&multiShotCvCommand);
 
@@ -802,29 +799,31 @@ auto cycleStateController = CycleStateModeController<
     &multiShotCvCommand,
     &MultiShotCvCommand::setShooterState);
 
-// Fake subsystem requirement so the command scheduler will schedule these
-Command* incrementCycleShootCommand(dummySubsystem.runOnce([]() {
-    cycleStateController.cycleState();
-}));
+InstantCommand incrementCycleShootCommand(
+    []() { cycleStateController.cycleState(); },
+    std::array<tap::control::Subsystem*, 1>{
+        &dummySubsystem});  // fake requirement so gets scheduled by command scheduler
 
 Trigger vPressed =
-    TriggerHelpers::button(drivers(), Remote::Key::V).onTrue(incrementCycleShootCommand);
+    TriggerHelpers::button(drivers(), Remote::Key::V).onTrue(&incrementCycleShootCommand);
 
-Command* decrementCycleShootCommand(dummySubsystem.runOnce([]() {
-    cycleStateController.reverseCycleState();
-}));
+InstantCommand decrementCycleShootCommand(
+    []() { cycleStateController.reverseCycleState(); },
+    std::array<tap::control::Subsystem*, 1>{&dummySubsystem});
 
 Trigger ePressed =
-    TriggerHelpers::button(drivers(), Remote::Key::E).onTrue(decrementCycleShootCommand);
+    TriggerHelpers::button(drivers(), Remote::Key::E).onTrue(&decrementCycleShootCommand);
 
 auto cycleStateGovernor = CycleStateModeController<bool, 2, CvOnTargetGovernor>(
     true,
     &cvOnTargetGovernor,
     &CvOnTargetGovernor::setGovernorEnabled);
 
-Command* toggleGovernorMode(dummySubsystem.runOnce([]() { cycleStateGovernor.cycleState(); }));
+InstantCommand toggleGovernorMode(
+    []() { cycleStateGovernor.cycleState(); },
+    std::array<tap::control::Subsystem*, 1>{&dummySubsystem});
 
-Trigger rPressed = TriggerHelpers::button(drivers(), Remote::Key::R).onTrue(toggleGovernorMode);
+Trigger rPressed = TriggerHelpers::button(drivers(), Remote::Key::R).onTrue(&toggleGovernorMode);
 
 // cap bank
 Trigger cShiftPressed = (TriggerHelpers::button(drivers(), Remote::Key::C) &&
@@ -849,7 +848,6 @@ void registerStandardSubsystems(Drivers* drivers)
     drivers->commandScheduler.registerSubsystem(&buzzer);
     drivers->commandScheduler.registerSubsystem(&transformSubsystem);
     drivers->commandScheduler.registerSubsystem(&capBankSubsystem);
-    drivers->commandScheduler.registerSubsystem(&arucoResetSubsystem);
     drivers->commandScheduler.registerSubsystem(&dummySubsystem);
 }
 
@@ -866,7 +864,6 @@ void initializeSubsystems()
     buzzer.initialize();
     transformSubsystem.initialize();
     capBankSubsystem.initialize();
-    arucoResetSubsystem.initialize();
     perpendicularOmni.initialize();
     parallelOmni.initialize();
     dummySubsystem.initialize();

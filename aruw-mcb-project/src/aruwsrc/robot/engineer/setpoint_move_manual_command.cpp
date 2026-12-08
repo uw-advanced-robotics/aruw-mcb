@@ -34,7 +34,11 @@ SetpointMoveManualCommand::SetpointMoveManualCommand(
     addSubsystemRequirement(&subsystem);
 }
 
-void SetpointMoveManualCommand::initialize() {}
+void SetpointMoveManualCommand::initialize()
+{
+    subsystem.setSetpoint(subsystem.getPosition());
+    subsystem.updateSetpoint();
+}
 
 void SetpointMoveManualCommand::execute()
 {
