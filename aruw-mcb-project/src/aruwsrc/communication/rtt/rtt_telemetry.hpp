@@ -101,6 +101,8 @@ public:
      * Append a new message to the back of the queue. If the queue is full, the oldest message will
      * be dropped to make room.
      * @return A reference to the newly appended message
+     * @note This method does not check for available space. Additionally, the returned message is
+     * not guaranteed to be uninitialized or have default values.
      */
     QueuedMessage& append()
     {
@@ -108,8 +110,7 @@ public:
         {
             removeFront();  // Drop the oldest message to make room
         }
-        QueuedMessage& msg = slots[(front + count) % MAX_QUEUED_MESSAGES];
-        ++count;
+        QueuedMessage& msg = slots[(front + count++) % MAX_QUEUED_MESSAGES];
         return msg;
     }
 
@@ -118,6 +119,7 @@ public:
         front = (front + 1) % MAX_QUEUED_MESSAGES;
         --count;
     }
+
     void removeBack() { --count; }
 
 private:
@@ -175,7 +177,7 @@ public:
     template <typename... Args>
     void println(const char* first, Args... rest)
     {
-        auto msg = printQueue.append();
+        auto& msg = printQueue.append();
         RttBufferWriter writer(msg.data, MAX_MESSAGE_SIZE);
 
         writer.append(
@@ -224,7 +226,7 @@ protected:
     template <typename... Args>
     void logError(const char* first, Args... rest)
     {
-        auto msg = errorQueue.append();
+        auto& msg = errorQueue.append();
         RttBufferWriter writer(msg.data, MAX_MESSAGE_SIZE);
 
         (writer.append(first), ..., writer.append(rest));
@@ -280,11 +282,6 @@ private:
         uint32_t* deadlineMillis);
 
     /**
-     * Queue a message for asynchronous transmission
-     */
-    void queueMessage(const char* message, MessageQueue& queue, uint32_t* deadlineMillis = nullptr);
-
-    /**
      * Queue timestamp, robot type, and counter
      */
     void logHeartbeatInfo();
@@ -292,19 +289,19 @@ private:
     template <typename T>
     void emit_scalar_json_and_queue(const char* label, const T& v)
     {
-        auto msg = messageQueue.append();
+        auto& msg = messageQueue.append();
         RttBufferWriter writer(msg.data, MAX_MESSAGE_SIZE);
         writer.append('"');
         writer.append(label);
         writer.append("\":");
-        writer.value(v);\
+        writer.value(v);
         queueMessageCommon(msg, writer, messageQueue, nullptr);
     }
 
     template <typename T, size_t N>
     void emit_array_json_and_queue(const char* label, const T (&arr)[N])
     {
-        auto msg = messageQueue.append();
+        auto& msg = messageQueue.append();
         RttBufferWriter writer(msg.data, MAX_MESSAGE_SIZE);
         writer.append('"');
         writer.append(label);

@@ -153,29 +153,6 @@ void RttTelemetry::queueMessageCommon(QueuedMessage& msg, RttBufferWriter& write
     }
 }
 
-void RttTelemetry::queueMessage(const char* message, MessageQueue& queue, uint32_t* deadlineMillis)
-{
-    auto msg = queue.append();
-    RttBufferWriter writer(msg.data, MAX_MESSAGE_SIZE);
-    writer.append(message);
-    writer.appendNullPtr();
-    if (writer.good())
-    {
-        msg.length = writer.size();
-        if (deadlineMillis)
-        {
-            uint32_t now = tap::arch::clock::getTimeMilliseconds();
-            *deadlineMillis = now + MESSAGE_DURATION;
-        }
-    }
-    else
-    {
-        // If the message was too long, remove it from the queue
-        queue.removeBack();
-        RAISE_ERROR(drivers, this, "RTT Telemetry buffer full. Dropped message.");
-    }
-}
-
 bool RttTelemetry::ensureSpaceOrClearQueue(
     MessageQueue& queue,
     std::size_t requiredSpace,
