@@ -130,89 +130,31 @@ bool RttTelemetry::updateTelemetryAsync()
     PT_END();
 }
 
-void RttTelemetry::queueMessage(const char* message)
+void RttTelemetry::queueMessage(const char* message, MessageQueue& queue, uint32_t* deadlineMillis)
 {
-    if (messageQueue.isFull())
+    auto msg = queue.append();
+    RttBufferWriter writer(msg.data, MAX_MESSAGE_SIZE);
+    writer.append(message);
+    writer.append('\0');
+    if (writer.good())
     {
-        // Drop oldest message to make room
-        messageQueue.removeFront();
+        msg.length = writer.size();
+        if (deadlineMillis)
+        {
+            uint32_t now = tap::arch::clock::getTimeMilliseconds();
+            *deadlineMillis = now + MESSAGE_DURATION;
+        }
     }
-
-    // Create new message
-    QueuedMessage msg;
-    size_t len = std::snprintf(msg.data, MAX_MESSAGE_SIZE, "%s", message);
-
-    // std::snprintf returns the number of characters that would have been written
-    // Clamp to actual buffer size
-    if (len >= MAX_MESSAGE_SIZE)
+    else
     {
-        len = MAX_MESSAGE_SIZE - 1;  // Null terminator is already handled by std::snprintf
+        // If the message was too long, remove it from the queue
+        queue.removeBack();
+        RAISE_ERROR(drivers, this, "RTT Telemetry buffer full. Dropped message.");
     }
-
-    msg.length = len;
-
-    // Add message to queue
-    messageQueue.append(msg);
-}
-
-void RttTelemetry::queuePrintMessage(const char* message)
-{
-    if (printQueue.isFull())
-    {
-        // Drop oldest message to make room
-        printQueue.removeFront();
-    }
-
-    // Create new message
-    QueuedMessage msg;
-    size_t len = std::snprintf(msg.data, MAX_MESSAGE_SIZE, "%s", message);
-
-    // std::snprintf returns the number of characters that would have been written
-    // Clamp to actual buffer size
-    if (len >= MAX_MESSAGE_SIZE)
-    {
-        len = MAX_MESSAGE_SIZE - 1;  // Null terminator is already handled by std::snprintf
-    }
-
-    msg.length = len;
-
-    // Add message to queue
-    printQueue.append(msg);
-
-    uint32_t now = tap::arch::clock::getTimeMilliseconds();
-    logMessageDeadlineMillis = now + MESSAGE_DURATION;
-}
-
-void RttTelemetry::queueErrorMessage(const char* message)
-{
-    if (errorQueue.isFull())
-    {
-        // Drop oldest message to make room
-        errorQueue.removeFront();
-    }
-
-    // Create new message
-    QueuedMessage msg;
-    size_t len = std::snprintf(msg.data, MAX_MESSAGE_SIZE, "%s", message);
-
-    // std::snprintf returns the number of characters that would have been written
-    // Clamp to actual buffer size
-    if (len >= MAX_MESSAGE_SIZE)
-    {
-        len = MAX_MESSAGE_SIZE - 1;  // Null terminator is already handled by std::snprintf
-    }
-
-    msg.length = len;
-
-    // Add message to queue
-    errorQueue.append(msg);
-
-    uint32_t now = tap::arch::clock::getTimeMilliseconds();
-    errorMessageDeadlineMillis = now + MESSAGE_DURATION;
 }
 
 bool RttTelemetry::ensureSpaceOrClearQueue(
-    modm::BoundedDeque<QueuedMessage, MAX_QUEUED_MESSAGES>& queue,
+    MessageQueue& queue,
     std::size_t requiredSpace,
     std::size_t available,
     std::size_t currentSize)
@@ -232,14 +174,16 @@ bool RttTelemetry::ensureSpaceOrClearQueue(
 void RttTelemetry::appendEvents(
     char* out_buf,
     std::size_t& out_len,
-    modm::BoundedDeque<QueuedMessage, MAX_QUEUED_MESSAGES>& queue,
+    MessageQueue& queue,
     const char* label,
     std::size_t available)
 {
-    auto append = [&](char c) {
+    auto append = [&](char c)
+    {
         if (out_len < available) out_buf[out_len++] = c;
     };
-    auto append_str = [&](const char* s) {
+    auto append_str = [&](const char* s)
+    {
         while (*s) append(*s++);
     };
 
@@ -298,7 +242,8 @@ void RttTelemetry::sendQueuedMessages()
     // Safety cap to prevent buffer overflow
     const std::size_t max_write = (available < sizeof(out_buf)) ? available : sizeof(out_buf);
 
-    auto append = [&](char c) {
+    auto append = [&](char c)
+    {
         if (out_len < max_write) out_buf[out_len++] = c;
     };
 

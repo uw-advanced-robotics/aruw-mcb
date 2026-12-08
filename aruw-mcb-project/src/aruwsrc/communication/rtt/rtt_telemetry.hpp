@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025 Advanced Robotics at the University of Washington <robomstr@uw.edu>
+ * Copyright (c) 2025-2026 Advanced Robotics at the University of Washington <robomstr@uw.edu>
  *
  * This file is part of aruw-mcb.
  *
@@ -29,6 +29,7 @@
 
 #include "tap/util_macros.hpp"
 
+#include "aruwsrc/communication/rtt/rtt_buffer_writer.hpp"
 #include "aruwsrc/communication/rtt/rtt_connection_state.hpp"
 #include "aruwsrc/communication/rtt/rtt_led_animator.hpp"
 #include "modm/container/deque.hpp"
@@ -43,6 +44,87 @@ class Drivers;
 namespace aruwsrc::communication::rtt
 {
 struct RttErrorHelper;  // Forward declaration for friend access
+
+static constexpr size_t MAX_QUEUED_MESSAGES = 100;
+static constexpr size_t MAX_MESSAGE_SIZE = 100;
+
+class QueuedMessage
+{
+public:
+    char data[MAX_MESSAGE_SIZE];
+    size_t length;
+
+    QueuedMessage() : data{0}, length(0) {}
+};
+
+// Single-context queue: all write operations must run on the main loop
+class MessageQueue
+{
+public:
+    /**
+     * Check if the queue is empty.
+     * @return true if the queue is empty, false otherwise
+     */
+    bool isEmpty() const { return count == 0; }
+
+    /**
+     * Check if the queue is full.
+     * @return true if the queue is full, false otherwise
+     */
+    bool isFull() const { return count == MAX_QUEUED_MESSAGES; }
+
+    /**
+     * Get the current size of the queue.
+     * @return the number of messages in the queue
+     */
+    std::size_t getSize() const { return count; }
+
+    /**
+     * Get the message at the specified index.
+     * @param index The index of the message to retrieve (0-based)
+     */
+    QueuedMessage& get(std::size_t index) { return slots[(front + index) % MAX_QUEUED_MESSAGES]; }
+
+    /**
+     * Get the message at the back of the queue.
+     * @return A reference to the message at the back of the queue
+     */
+    QueuedMessage& getBack() { return slots[(front + count - 1) % MAX_QUEUED_MESSAGES]; }
+
+    /**
+     * Get the message at the front of the queue.
+     * @return A reference to the message at the front of the queue
+     */
+    QueuedMessage& getFront() { return slots[front]; }
+
+    /**
+     * Append a new message to the back of the queue. If the queue is full, the oldest message will
+     * be dropped to make room.
+     * @return A reference to the newly appended message
+     */
+    QueuedMessage& append()
+    {
+        if (isFull())
+        {
+            removeFront();  // Drop the oldest message to make room
+        }
+        QueuedMessage& msg = slots[(front + count) % MAX_QUEUED_MESSAGES];
+        ++count;
+        return msg;
+    }
+
+    void removeFront()
+    {
+        front = (front + 1) % MAX_QUEUED_MESSAGES;
+        --count;
+    }
+    void removeBack() { --count; }
+
+private:
+    QueuedMessage slots[MAX_QUEUED_MESSAGES];
+    std::size_t front = 0;
+    std::size_t count = 0;
+};
 
 /**
  * RTT (Real Time Transfer) telemetry handler for sending debug and diagnostic
@@ -93,16 +175,13 @@ public:
     template <typename... Args>
     void println(const char* first, Args... rest)
     {
-        std::string msg;
-        msg.reserve(MAX_MESSAGE_SIZE);
+        auto msg = printQueue.append();
+        RttBufferWriter writer(msg.data, MAX_MESSAGE_SIZE);
 
-        auto append = [&](const char* s) {
-            if (s) msg += s;
-        };
+        writer.append(first); //TODO: check if we need to append separators of any kind after each argument
+        (writer.append(rest), ...);
 
-        (append(first), ..., append(rest));
-
-        queuePrintMessage(msg.c_str());
+        queueMessage(msg.data, printQueue, &logMessageDeadlineMillis);
     }
 
     ConnectionState getConnectionState() const { return connectionState; }
@@ -147,13 +226,14 @@ protected:
         std::string msg;
         msg.reserve(MAX_MESSAGE_SIZE);
 
-        auto append = [&](const char* s) {
+        auto append = [&](const char* s)
+        {
             if (s) msg += s;
         };
 
         (append(first), ..., append(rest));
 
-        queueErrorMessage(msg.c_str());
+        queueMessage(msg.c_str(), errorQueue, &errorMessageDeadlineMillis);
     }
 
 #if !defined(ENV_UNIT_TESTS) || !defined(PLATFORM_HOSTED)
@@ -176,8 +256,6 @@ private:
     bool firstInputReceived;
 
     // Message queue for asynchronous transmission
-    static constexpr size_t MAX_QUEUED_MESSAGES = 100;
-    static constexpr size_t MAX_MESSAGE_SIZE = 100;
     bool ozoneMode;
 
     ConnectionState connectionState;
@@ -190,36 +268,18 @@ private:
     bool logMessageProcessing = false;
     bool errorMessageProcessing = false;
 
-    struct QueuedMessage
-    {
-        char data[MAX_MESSAGE_SIZE];
-        size_t length;
-
-        QueuedMessage() : data{0}, length(0) {}
-    };
-
-    modm::BoundedDeque<QueuedMessage, MAX_QUEUED_MESSAGES> messageQueue;
+    MessageQueue messageQueue;
 
     // Separate queue for println() messages to avoid interference with JSON telemetry
-    modm::BoundedDeque<QueuedMessage, MAX_QUEUED_MESSAGES> printQueue;
+    MessageQueue printQueue;
 
     // Separate queue for error messages to prioritize delivery
-    modm::BoundedDeque<QueuedMessage, MAX_QUEUED_MESSAGES> errorQueue;
+    MessageQueue errorQueue;
 
     /**
-     * Queue a message for asynchronous transmission (JSON telemetry)
+     * Queue a message for asynchronous transmission
      */
-    void queueMessage(const char* message);
-
-    /**
-     * Queue a print message for asynchronous transmission (separate from JSON telemetry)
-     */
-    void queuePrintMessage(const char* message);
-
-    /**
-     * Queue an error message for asynchronous transmission (separate from JSON telemetry)
-     */
-    void queueErrorMessage(const char* message);
+    void queueMessage(const char* message, MessageQueue& queue, uint32_t* deadlineMillis = nullptr);
 
     /**
      * Queue timestamp, robot type, and counter
@@ -281,7 +341,7 @@ private:
         msg += label;
         msg += "\":";
         append_json_value(msg, v);
-        queueMessage(msg.c_str());
+        queueMessage(msg.c_str(), messageQueue);
     }
 
     template <typename T, size_t N>
@@ -299,7 +359,7 @@ private:
             append_json_value(msg, arr[i]);
         }
         msg += "]";
-        queueMessage(msg.c_str());
+        queueMessage(msg.c_str(), messageQueue);
     }
 
     /**
@@ -309,7 +369,7 @@ private:
      * @return true if there is enough space, false if queue was cleared
      */
     bool ensureSpaceOrClearQueue(
-        modm::BoundedDeque<QueuedMessage, MAX_QUEUED_MESSAGES>& queue,
+        MessageQueue& queue,
         std::size_t requiredSpace,
         std::size_t available,
         std::size_t currentSize);
@@ -317,7 +377,7 @@ private:
     void appendEvents(
         char* out_buf,
         std::size_t& out_len,
-        modm::BoundedDeque<QueuedMessage, MAX_QUEUED_MESSAGES>& queue,
+        MessageQueue& queue,
         const char* label,
         std::size_t available);
 };
