@@ -297,7 +297,7 @@ private:
         writer.append('"');
         writer.append(label);
         writer.append("\":");
-        writer.value(v);
+        writer.value(v);\
         queueMessageCommon(msg, writer, messageQueue, nullptr);
     }
 

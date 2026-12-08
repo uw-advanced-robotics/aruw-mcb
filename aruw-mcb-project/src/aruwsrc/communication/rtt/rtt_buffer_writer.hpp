@@ -46,6 +46,14 @@ public:
             valid = false;
     }
 
+    void appendNullPtr()
+    {
+        if (length < capacity)
+            data[length] = '\0';
+        else
+            valid = false;
+    }
+
     /**
      * Append a null-terminated string to the buffer.
      * If the buffer does not have enough space, the writer becomes invalid.

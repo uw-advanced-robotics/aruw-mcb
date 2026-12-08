@@ -130,10 +130,11 @@ bool RttTelemetry::updateTelemetryAsync()
     PT_END();
 }
 
+int dropped = 0;
 
 void RttTelemetry::queueMessageCommon(QueuedMessage& msg, RttBufferWriter& writer, MessageQueue& queue, uint32_t* deadlineMillis)
 {   
-    writer.append('\0');
+    writer.appendNullPtr();
     if (writer.good())
     {
         msg.length = writer.size();
@@ -147,7 +148,8 @@ void RttTelemetry::queueMessageCommon(QueuedMessage& msg, RttBufferWriter& write
     {
         // If the message was too long, remove it from the queue
         queue.removeBack();
-        RAISE_ERROR(drivers, this, "RTT Telemetry buffer full. Dropped message.");
+        // RAISE_ERROR(drivers, this, "RTT Telemetry buffer full. Dropped message.");
+        dropped++;
     }
 }
 
@@ -156,7 +158,7 @@ void RttTelemetry::queueMessage(const char* message, MessageQueue& queue, uint32
     auto msg = queue.append();
     RttBufferWriter writer(msg.data, MAX_MESSAGE_SIZE);
     writer.append(message);
-    writer.append('\0');
+    writer.appendNullPtr();
     if (writer.good())
     {
         msg.length = writer.size();
