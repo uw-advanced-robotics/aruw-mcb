@@ -178,10 +178,11 @@ public:
         auto msg = printQueue.append();
         RttBufferWriter writer(msg.data, MAX_MESSAGE_SIZE);
 
-        writer.append(first); //TODO: check if we need to append separators of any kind after each argument
+        writer.append(
+            first);  // TODO: check if we need to append separators of any kind after each argument
         (writer.append(rest), ...);
 
-        queueMessage(msg.data, printQueue, &logMessageDeadlineMillis);
+        queueMessageCommon(msg, writer, printQueue, &logMessageDeadlineMillis);
     }
 
     ConnectionState getConnectionState() const { return connectionState; }
@@ -223,17 +224,12 @@ protected:
     template <typename... Args>
     void logError(const char* first, Args... rest)
     {
-        std::string msg;
-        msg.reserve(MAX_MESSAGE_SIZE);
+        auto msg = errorQueue.append();
+        RttBufferWriter writer(msg.data, MAX_MESSAGE_SIZE);
 
-        auto append = [&](const char* s)
-        {
-            if (s) msg += s;
-        };
+        (writer.append(first), ..., writer.append(rest));
 
-        (append(first), ..., append(rest));
-
-        queueMessage(msg.c_str(), errorQueue, &errorMessageDeadlineMillis);
+        queueMessageCommon(msg, writer, errorQueue, &errorMessageDeadlineMillis);
     }
 
 #if !defined(ENV_UNIT_TESTS) || !defined(PLATFORM_HOSTED)
@@ -276,6 +272,13 @@ private:
     // Separate queue for error messages to prioritize delivery
     MessageQueue errorQueue;
 
+    // todo
+    void queueMessageCommon(
+        QueuedMessage& msg,
+        RttBufferWriter& writer,
+        MessageQueue& queue,
+        uint32_t* deadlineMillis);
+
     /**
      * Queue a message for asynchronous transmission
      */
@@ -286,80 +289,33 @@ private:
      */
     void logHeartbeatInfo();
 
-    template <class T>
-    void append_json_value(std::string& out, const T& v)
-    {
-        if constexpr (std::is_floating_point_v<T>)
-        {
-            char buf[64];
-            int vq = static_cast<int32_t>(v * 1000);
-            if (vq < 0)
-            {
-                std::snprintf(
-                    buf,
-                    sizeof(buf),
-                    "-%d.%03d",
-                    std::abs(vq) / 1000,
-                    std::abs(vq) % 1000);
-            }
-            else
-            {
-                std::snprintf(buf, sizeof(buf), "%d.%03d", vq / 1000, vq % 1000);
-            }
-            out += buf;
-        }
-        else if constexpr (std::is_integral_v<T> && !std::is_same_v<T, bool>)
-        {
-            out += std::to_string(static_cast<long long>(v));
-        }
-        else if constexpr (std::is_same_v<T, bool>)
-        {
-            out += (v ? "true" : "false");
-        }
-        else if constexpr (std::is_convertible_v<T, const char*>)
-        {
-            out += '"';
-            for (const char* p = static_cast<const char*>(v); *p; ++p)
-            {
-                if (*p == '"' || *p == '\\') out += '\\';
-                out += *p;
-            }
-            out += '"';
-        }
-        else
-        {
-            static_assert(std::is_arithmetic_v<T>, "Unsupported type for JSON logging");
-        }
-    }
-
     template <typename T>
     void emit_scalar_json_and_queue(const char* label, const T& v)
     {
-        std::string msg;
-        msg.reserve(64);
-        msg += "\"";
-        msg += label;
-        msg += "\":";
-        append_json_value(msg, v);
-        queueMessage(msg.c_str(), messageQueue);
+        auto msg = messageQueue.append();
+        RttBufferWriter writer(msg.data, MAX_MESSAGE_SIZE);
+        writer.append('"');
+        writer.append(label);
+        writer.append("\":");
+        writer.value(v);
+        queueMessageCommon(msg, writer, messageQueue, nullptr);
     }
 
     template <typename T, size_t N>
     void emit_array_json_and_queue(const char* label, const T (&arr)[N])
     {
-        std::string msg;
-        msg.reserve(32 + N * 16);
-        msg += "\"";
-        msg += label;
-        msg += "\":[";
-
+        auto msg = messageQueue.append();
+        RttBufferWriter writer(msg.data, MAX_MESSAGE_SIZE);
+        writer.append('"');
+        writer.append(label);
+        writer.append("\":[");
         for (size_t i = 0; i < N; ++i)
         {
-            if (i) msg += ',';
-            append_json_value(msg, arr[i]);
+            if (i) writer.append(',');
+            writer.value(arr[i]);
         }
-        msg += "]";
-        queueMessage(msg.c_str(), messageQueue);
+        writer.append("]");
+        queueMessageCommon(msg, writer, messageQueue, nullptr);
     }
 
     /**
