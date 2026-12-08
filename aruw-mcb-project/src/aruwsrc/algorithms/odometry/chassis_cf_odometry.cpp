@@ -30,12 +30,14 @@ ChassisCFOdometry::ChassisCFOdometry(
     const tap::control::chassis::ChassisSubsystemInterface& chassisSubsystem,
     tap::algorithms::odometry::ChassisWorldYawObserverInterface& chassisYawObserver,
     tap::communication::sensors::imu::ImuInterface& imu,
-    const modm::Vector2f initPos)
+    const modm::Vector2f initPos,
+    float imuOffset)
     : Subsystem(drivers),
       chassisSubsystem(chassisSubsystem),
       chassisYawObserver(chassisYawObserver),
       imu(imu),
-      initPos(initPos)
+      initPos(initPos),
+      imuOffset(imuOffset)
 {
     reset();
 }
@@ -50,17 +52,14 @@ void ChassisCFOdometry::reset()
 
 void ChassisCFOdometry::update()
 {
-    if (!chassisYawObserver.getChassisWorldYaw(&chassisYaw))
+    const uint32_t currentTime = tap::arch::clock::getTimeMicroseconds();
+    const float dt = static_cast<float>(currentTime - prevTime) / 1'000'000.0f;
+    prevTime = currentTime;
+    if (!chassisYawObserver.getChassisWorldYaw(&chassisYaw) || dt <= 0.0f ||
+        dt > MAX_INTEGRATION_DT)
     {
         return;
     }
-
-    const uint32_t currentTime = tap::arch::clock::getTimeMicroseconds();
-    const float dt = (currentTime - prevTime) / 1'000'000.0f;  // Convert to seconds
-    prevTime = currentTime;
-
-    // Get chassis velocities
-    float chassis_x_vel, chassis_y_vel;
 
     modm::Matrix<float, 3, 1> chassisVelocity = chassisSubsystem.getActualVelocityChassisRelative();
     tap::algorithms::odometry::getVelocityWorldRelative(chassisVelocity, chassisYaw);
@@ -69,12 +68,11 @@ void ChassisCFOdometry::update()
     chassis_y_vel = chassisVelocity[1][0];
 
     // Get IMU acceleration data
-    float acc_x_vel, acc_y_vel;
     computeAccVelocities(&acc_x_vel, &acc_y_vel, dt);
 
     // Complementary filter time!
-    float velocity_x = chassisTrust * chassis_x_vel + (1.0 - chassisTrust) * acc_x_vel;
-    float velocity_y = chassisTrust * chassis_y_vel + (1.0 - chassisTrust) * acc_y_vel;
+    float velocity_x = chassisTrustFactor * chassis_x_vel + (1.0 - chassisTrustFactor) * acc_x_vel;
+    float velocity_y = chassisTrustFactor * chassis_y_vel + (1.0 - chassisTrustFactor) * acc_y_vel;
 
     velocity = modm::Vector2f(velocity_x, velocity_y);
     float position_x = location.getX() + velocity.x * dt;
@@ -83,14 +81,20 @@ void ChassisCFOdometry::update()
     location.setOrientation(chassisYaw);
 }
 
+void ChassisCFOdometry::transformImuAccels()
+{
+    float tempAx = imu.getAx();
+    float tempAy = imu.getAy();
+    acc_x = tempAx * std::cos(imuOffset) - tempAy * std::sin(imuOffset);
+    acc_y = tempAx * std::sin(imuOffset) + tempAy * std::cos(imuOffset);
+}
+
 void ChassisCFOdometry::computeAccVelocities(float* acc_x_vel, float* acc_y_vel, const float dt)
 {
-    // Get IMU acceleration data
-    float acc_x = imu.getAx();
-    float acc_y = imu.getAy();
-
-    // Rotate to world frame
-    tap::algorithms::rotateVector(&acc_x, &acc_y, imu.getYaw());
+    transformImuAccels();
+    imuYaw = imu.getYaw();
+    // Make sure accel data is in world frame
+    tap::algorithms::rotateVector(&acc_x, &acc_y, chassisYaw);
 
     // Get current velocity
     float curr_x_vel = velocity.x;

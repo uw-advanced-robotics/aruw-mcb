@@ -57,6 +57,8 @@ private:
 
     // Higher value here means we trust AruCo measurements more
     float VISION_TRUST = 0.025f;
+    float MAX_VISION_TRUST = 0.5f;
+    float VISION_POSE_UNCERTAINTY = 0.0025f;
 
     static constexpr float LOWER_APRILTAG_POSITION_STD = 0.05f;
     static constexpr float HIGHER_APRILTAG_POSITION_STD = 0.15f;
