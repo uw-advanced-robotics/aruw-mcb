@@ -28,20 +28,20 @@ namespace aruwsrc::algorithms::odometry
 {
 struct OdometrySource
 {
-    const char *name;
-    tap::algorithms::odometry::Odometry2DInterface *interface;
+    const char* name;
+    tap::algorithms::odometry::Odometry2DInterface* interface;
 };
 
 class OdometryRegistry
 {
 public:
     static void registerSource(
-        const char *name,
-        tap::algorithms::odometry::Odometry2DInterface *interface);
+        const char* name,
+        tap::algorithms::odometry::Odometry2DInterface* interface);
 
     static std::size_t getSourceCount();
 
-    static const OdometrySource *getSource(std::size_t index);
+    static const OdometrySource* getSource(std::size_t index);
 };
 }  // namespace aruwsrc::algorithms::odometry
 

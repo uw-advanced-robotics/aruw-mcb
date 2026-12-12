@@ -25,14 +25,14 @@ namespace aruwsrc::algorithms::odometry
 {
 namespace
 {
-constexpr std::size_t MAX_SOURCES = 4; //max # of odometry sources
+constexpr std::size_t MAX_SOURCES = 4;  // max # of odometry sources
 OdometrySource sources[MAX_SOURCES]{};
 std::size_t sourceCount = 0;
 }  // namespace
 
 void OdometryRegistry::registerSource(
-    const char *name,
-    tap::algorithms::odometry::Odometry2DInterface *interface)
+    const char* name,
+    tap::algorithms::odometry::Odometry2DInterface* interface)
 {
     modm_assert(name != nullptr, "OdometryRegistry", "Source name is null");
     modm_assert(interface != nullptr, "OdometryRegistry", "Source interface is null");
@@ -60,7 +60,7 @@ void OdometryRegistry::registerSource(
 
 std::size_t OdometryRegistry::getSourceCount() { return sourceCount; }
 
-const OdometrySource *OdometryRegistry::getSource(std::size_t index)
+const OdometrySource* OdometryRegistry::getSource(std::size_t index)
 {
     return index < sourceCount ? &sources[index] : nullptr;
 }
