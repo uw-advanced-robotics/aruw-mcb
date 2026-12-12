@@ -37,12 +37,12 @@
  * A helper macro that makes it easier to specify at compile time something that should be true for
  * all sentries.
  */
-#if defined(TARGET_SENTRY_ACHLYS)
+#if defined(TARGET_SENTRY_ACHLYS) || defined(TARGET_AUTO_STANDARD)
 #define ALL_SENTRIES
 #endif
 
 #if defined(TARGET_HERO_NEPTUNE) || defined(TARGET_DRONE) || defined(ALL_STANDARDS) || \
-    defined(TARGET_SENTRY_ACHLYS)
+    defined(ALL_SENTRIES)
 #define ALL_TURRETED_ROBOTS
 #endif
 

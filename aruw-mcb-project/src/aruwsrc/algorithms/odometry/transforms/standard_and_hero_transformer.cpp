@@ -47,6 +47,11 @@ static Transform TURRET_TO_ARDUCAM_OFFSET =
     Transform(Position(0.0f, 0.0f, 0.0f), Orientation(0.0f, 0.0f, 0.0f));
 inline Transform TURRET_YAW_BASE_TO_PITCH_AXIS_OFFSET =
     Transform(Position(0.0f, 0.0f, 0.0f), Orientation(0.0f, 0.0f, 0.0f));
+#elif defined(TARGET_SENTRY_STANDARD)
+static Transform TURRET_TO_ARDUCAM_OFFSET =
+    Transform(Position(0.0f, 0.0f, 0.0f), Orientation(0.0f, 0.0f, 0.0f));
+inline Transform TURRET_YAW_BASE_TO_PITCH_AXIS_OFFSET =
+    Transform(Position(0.0f, 0.0f, 0.0f), Orientation(0.0f, 0.0f, 0.0f));
 #else
 static Transform TURRET_TO_ARDUCAM_OFFSET =
     Transform(Position(0.0f, 0.0f, 0.0f), Orientation(0.0f, 0.0f, 0.0f));
