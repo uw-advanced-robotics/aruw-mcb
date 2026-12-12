@@ -21,6 +21,8 @@
 
 #include "tap/drivers.hpp"
 
+#include "odometry_registry.hpp"
+
 namespace aruwsrc::algorithms::odometry
 {
 WheelEKFOdometry2DSubsystem::WheelEKFOdometry2DSubsystem(
@@ -33,6 +35,7 @@ WheelEKFOdometry2DSubsystem::WheelEKFOdometry2DSubsystem(
     : Subsystem(&drivers),
       FourWheelEKFOdometry(chassisMotors, yawObserver, imu, initPos, telemetry)
 {
+    OdometryRegistry::registerSource("Wheel EKF Odometry", this);
 }
 
 void WheelEKFOdometry2DSubsystem::refresh() { update(); }

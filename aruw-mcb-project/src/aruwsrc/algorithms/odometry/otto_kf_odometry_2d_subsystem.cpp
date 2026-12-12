@@ -21,6 +21,8 @@
 
 #include "tap/drivers.hpp"
 
+#include "odometry_registry.hpp"
+
 namespace aruwsrc::algorithms::odometry
 {
 OttoKFOdometry2DSubsystem::OttoKFOdometry2DSubsystem(
@@ -32,6 +34,7 @@ OttoKFOdometry2DSubsystem::OttoKFOdometry2DSubsystem(
       ChassisKFOdometry(chassis, orientationObserver, drivers.mpu6500, initPos),
       orientationObserver(turret)
 {
+    OdometryRegistry::registerSource("Otto KF Odometry", this);
 }
 
 void OttoKFOdometry2DSubsystem::refresh() { update(); }

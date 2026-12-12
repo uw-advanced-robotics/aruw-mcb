@@ -35,8 +35,7 @@ SplashScreen::SplashScreen(
     aruwsrc::communication::mcb_lite::MCBLite* mcbLite1,
     aruwsrc::communication::mcb_lite::MCBLite* mcbLite2,
     communication::can::cap_bank::CapacitorBank* capacitorBank,
-    aruwsrc::communication::rtt::RttTelemetry* rttTelemetry,
-    tap::algorithms::odometry::Odometry2DInterface* odometry)
+    aruwsrc::communication::rtt::RttTelemetry* rttTelemetry)
     : modm::AbstractMenu<tap::display::DummyAllocator<modm::IAbstractView> >(
           vs,
           SPLASH_SCREEN_MENU_ID),
@@ -48,7 +47,6 @@ SplashScreen::SplashScreen(
       mcbLite2(mcbLite2),
       capacitorBank(capacitorBank),
       rttTelemetry(rttTelemetry),
-      odometry(odometry),
       mainMenu(
           vs,
           drivers,
@@ -58,8 +56,7 @@ SplashScreen::SplashScreen(
           mcbLite1,
           mcbLite2,
           capacitorBank,
-          rttTelemetry,
-          odometry)
+          rttTelemetry)
 {
 }
 
@@ -98,8 +95,7 @@ void SplashScreen::shortButtonPress(modm::MenuButtons::Button button)
                 mcbLite1,
                 mcbLite2,
                 capacitorBank,
-                rttTelemetry,
-                odometry
+                rttTelemetry
             );
             mm->initialize();
             getViewStack()->push(mm);

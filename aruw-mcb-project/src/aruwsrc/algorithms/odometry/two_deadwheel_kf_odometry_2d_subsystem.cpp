@@ -21,6 +21,8 @@
 
 #include "tap/drivers.hpp"
 
+#include "odometry_registry.hpp"
+
 namespace aruwsrc::algorithms::odometry
 {
 TwoDeadwheelKFOdometry2DSubsystem::TwoDeadwheelKFOdometry2DSubsystem(
@@ -43,6 +45,7 @@ TwoDeadwheelKFOdometry2DSubsystem::TwoDeadwheelKFOdometry2DSubsystem(
           parallelWheelChassisForwardRelativeAngleRadians,
           perpendicularWheelChassisForwardRelativeAngleRadians)
 {
+    OdometryRegistry::registerSource("Two Deadwheel Odometry", this);
 }
 
 void TwoDeadwheelKFOdometry2DSubsystem::refresh() { update(); }

@@ -777,7 +777,6 @@ void initializeSubsystems()
     turretMajorYawLamprey.initialize();
     turretMajorYawCanEncoder.initialize();
     odometrySubsystem.initialize();
-    drivers()->oledDisplay.setOdometry(&odometrySubsystem);
     cfOdometrySubsystem.initialize();
     transformerSubsystem.initialize();
     arucoResetSubsystem.initialize();

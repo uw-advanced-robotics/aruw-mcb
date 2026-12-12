@@ -21,6 +21,8 @@
 
 #include "tap/drivers.hpp"
 
+#include "aruwsrc/algorithms/odometry/odometry_registry.hpp"
+
 namespace aruwsrc::display
 {
 namespace
@@ -34,18 +36,14 @@ bool selectLine(int8_t &index, int8_t target)
     }
     return selected;
 }
-} //namespace
+}  // namespace
 
 OdometryMenu::OdometryMenu(
-        modm::ViewStack<tap::display::DummyAllocator<modm::IAbstractView> > *vs,
-        tap::Drivers *drivers,
-        tap::algorithms::odometry::Odometry2DInterface *odometry):
-        AbstractMenu<tap::display::DummyAllocator<modm::IAbstractView> >(
-          vs,
-          ODOMETRY_MENU_ID),
-        drivers(drivers),
-        verticalScroll(drivers, 1, DISPLAY_MAX_ENTRIES),
-        odometry(odometry)    
+    modm::ViewStack<tap::display::DummyAllocator<modm::IAbstractView> > *vs,
+    tap::Drivers *drivers)
+    : AbstractMenu<tap::display::DummyAllocator<modm::IAbstractView> >(vs, ODOMETRY_MENU_ID),
+      drivers(drivers),
+      verticalScroll(drivers, 1, DISPLAY_MAX_ENTRIES)
 {
 }
 
@@ -56,7 +54,7 @@ void OdometryMenu::draw()
     display.setCursor(0, 2);
     display << getMenuName() << modm::endl;
 
-    if (odometry == nullptr)
+    if (algorithms::odometry::OdometryRegistry::getSourceCount() == 0)
     {
         display << "No odometry" << modm::endl;
         return;
@@ -74,7 +72,7 @@ void OdometryMenu::draw()
 
 void OdometryMenu::update()
 {
-    if (odometry == nullptr)
+    if (algorithms::odometry::OdometryRegistry::getSourceCount() == 0)
     {
         return;
     }
@@ -84,7 +82,6 @@ void OdometryMenu::update()
     {
         verticalScroll.setSize(lineCount);
     }
-
 }
 
 void OdometryMenu::shortButtonPress(modm::MenuButtons::Button button)
@@ -107,37 +104,46 @@ bool OdometryMenu::hasChanged()
 int8_t OdometryMenu::emitLines(modm::IOStream *stream, int8_t target) const
 {
     int8_t index = 0;
-    const auto &location = odometry -> getCurrentLocation2D();
-    const auto &velocity = odometry -> getCurrentVelocity2D();
+    const std::size_t sourceCount = algorithms::odometry::OdometryRegistry::getSourceCount();
 
-    if (selectLine(index, target) && stream != nullptr)
+    for (std::size_t i = 0; i < sourceCount; i++)
     {
-         stream->printf(
-            "X: %.2f m",
-            static_cast<double>(location.getX())
-           );
-    }
-    if (selectLine(index, target) && stream != nullptr)
-    {
-        stream->printf(
-            "Y: %.2f m",
-            static_cast<double>(location.getY()));
-    }
-    if (selectLine(index, target) && stream != nullptr)
-    {
-        stream->printf(
-            "Yaw: %.2f deg",
-            static_cast<double>(modm::toDegree(odometry->getYaw()))
-        );
-    }
-    if (selectLine(index, target) && stream != nullptr)
-    {
-        stream->printf("Vx: %.2f m/s", static_cast<double>(velocity.x));
-    }
+        const auto *source = algorithms::odometry::OdometryRegistry::getSource(i);
+        if (source == nullptr || source->interface == nullptr)
+        {
+            continue;
+        }
 
-    if (selectLine(index, target) && stream != nullptr)
-    {
-        stream->printf("Vy: %.2f m/s", static_cast<double>(velocity.y));
+        const auto *interface = source->interface;
+        const auto &location = interface->getCurrentLocation2D();
+        const auto &velocity = interface->getCurrentVelocity2D();
+
+        if (selectLine(index, target) && stream != nullptr)
+        {
+            stream->printf("[%s]", source->name ? source->name : "Odometry");
+        }
+        if (selectLine(index, target) && stream != nullptr)
+        {
+            stream->printf("X: %.2f m", static_cast<double>(location.getX()));
+        }
+        if (selectLine(index, target) && stream != nullptr)
+        {
+            stream->printf("Y: %.2f m", static_cast<double>(location.getY()));
+        }
+        if (selectLine(index, target) && stream != nullptr)
+        {
+            stream->printf(
+                "Yaw: %.2f deg",
+                static_cast<double>(modm::toDegree(interface->getYaw())));
+        }
+        if (selectLine(index, target) && stream != nullptr)
+        {
+            stream->printf("Vx: %.2f m/s", static_cast<double>(velocity.x));
+        }
+        if (selectLine(index, target) && stream != nullptr)
+        {
+            stream->printf("Vy: %.2f m/s", static_cast<double>(velocity.y));
+        }
     }
     return index;
 }

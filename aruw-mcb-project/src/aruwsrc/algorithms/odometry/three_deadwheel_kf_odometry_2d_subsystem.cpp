@@ -21,6 +21,8 @@
 
 #include "tap/drivers.hpp"
 
+#include "odometry_registry.hpp"
+
 namespace aruwsrc::algorithms::odometry
 {
 ThreeDeadwheelKFOdometry2DSubsystem::ThreeDeadwheelKFOdometry2DSubsystem(
@@ -47,6 +49,7 @@ ThreeDeadwheelKFOdometry2DSubsystem::ThreeDeadwheelKFOdometry2DSubsystem(
           perpendicularCenterToWheelDistance,
           odomFrameToRobotFrame)
 {
+    OdometryRegistry::registerSource("Three Deadwheel Odometry", this);
 }
 
 void ThreeDeadwheelKFOdometry2DSubsystem::refresh() { update(); }

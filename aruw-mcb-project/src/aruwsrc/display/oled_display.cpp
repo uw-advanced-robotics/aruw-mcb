@@ -36,8 +36,7 @@ OledDisplay::OledDisplay(
     aruwsrc::communication::mcb_lite::MCBLite* mcbLite1,
     aruwsrc::communication::mcb_lite::MCBLite* mcbLite2,
     communication::can::cap_bank::CapacitorBank* capacitorBank,
-    aruwsrc::communication::rtt::RttTelemetry* rttTelemetry,
-    tap::algorithms::odometry::Odometry2DInterface* odometry=nullptr)
+    aruwsrc::communication::rtt::RttTelemetry* rttTelemetry)
     : display(),
       viewStack(&display),
       buttonHandler(
@@ -57,8 +56,7 @@ OledDisplay::OledDisplay(
           mcbLite1,
           mcbLite2,
           capacitorBank,
-          rttTelemetry,
-          odometry),
+          rttTelemetry),
       drivers(drivers)
 {
 }

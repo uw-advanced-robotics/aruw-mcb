@@ -24,7 +24,6 @@
 #include "tap/display/dummy_allocator.hpp"
 #include "tap/display/vertical_scroll_logic_handler.hpp"
 
-#include "tap/algorithms/odometry/odometry_2d_interface.hpp"
 #include "modm/ui/menu/abstract_menu.hpp"
 
 namespace aruwsrc
@@ -35,13 +34,12 @@ class Drivers;
 namespace aruwsrc::display
 {
 /**
- * Menu that shows the 2D Odometry of a robot.
+ * Menu that displays registered 2D Odometry sources.
  */
-class OdometryMenu
-    : public modm::AbstractMenu<tap::display::DummyAllocator<modm::IAbstractView> >
+class OdometryMenu : public modm::AbstractMenu<tap::display::DummyAllocator<modm::IAbstractView> >
 {
 public:
-    /** Time between calls to `draw`, which will redraw the vision coprocessor menu. */
+    /** Time between calls to `draw`. */
     static constexpr uint32_t DISPLAY_DRAW_PERIOD = 500;
 
     /** Max entries that can be displayed on the screen. */
@@ -49,8 +47,7 @@ public:
 
     OdometryMenu(
         modm::ViewStack<tap::display::DummyAllocator<modm::IAbstractView> > *vs,
-        tap::Drivers *drivers,
-        tap::algorithms::odometry::Odometry2DInterface *odometry);
+        tap::Drivers *drivers);
 
     void draw() override;
 
@@ -67,12 +64,11 @@ private:
 
     tap::Drivers *drivers;
     tap::display::VerticalScrollLogicHandler verticalScroll;
-    tap::algorithms::odometry::Odometry2DInterface *odometry;
-    
+
     tap::arch::PeriodicMilliTimer updatePeriodicTimer{DISPLAY_DRAW_PERIOD};
 
     int8_t emitLines(modm::IOStream *stream, int8_t target) const;
 };
 }  // namespace aruwsrc::display
 
-#endif  // VISION_COPROCESSOR_MENU_HPP_
+#endif  // ODOMETRY_MENU_HPP_

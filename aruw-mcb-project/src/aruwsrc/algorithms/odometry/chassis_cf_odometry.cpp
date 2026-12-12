@@ -22,6 +22,7 @@
 #include "tap/algorithms/math_user_utils.hpp"
 #include "tap/algorithms/odometry/odometry_2d_tracker.hpp"
 #include "tap/architecture/clock.hpp"
+#include "odometry_registry.hpp"
 
 namespace aruwsrc::algorithms::odometry
 {
@@ -38,6 +39,7 @@ ChassisCFOdometry::ChassisCFOdometry(
       initPos(initPos)
 {
     reset();
+    OdometryRegistry::registerSource("Chassis CF Odometry", this);
 }
 
 void ChassisCFOdometry::reset()

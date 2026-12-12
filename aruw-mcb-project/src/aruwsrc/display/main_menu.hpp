@@ -30,7 +30,6 @@
 #include "aruwsrc/communication/can/cap-bank/capacitor_bank.hpp"
 #include "aruwsrc/communication/serial/vision_coprocessor.hpp"
 #include "modm/ui/menu/standard_menu.hpp"
-#include "tap/algorithms/odometry/odometry_2d_interface.hpp"
 
 #include "about_menu.hpp"
 #include "autotune_menu.hpp"
@@ -67,8 +66,7 @@ public:
         aruwsrc::communication::mcb_lite::MCBLite *mcbLite1,
         aruwsrc::communication::mcb_lite::MCBLite *mcbLite2,
         communication::can::cap_bank::CapacitorBank *capacitorBank,
-        aruwsrc::communication::rtt::RttTelemetry *rttTelemetry,
-        tap::algorithms::odometry::Odometry2DInterface *odometry
+        aruwsrc::communication::rtt::RttTelemetry *rttTelemetry
     );
 
     virtual ~MainMenu() = default;
@@ -110,7 +108,6 @@ private:
     aruwsrc::communication::mcb_lite::MCBLite *mcbLite2;
     communication::can::cap_bank::CapacitorBank *capacitorBank;
     aruwsrc::communication::rtt::RttTelemetry *rttTelemetry;
-    tap::algorithms::odometry::Odometry2DInterface *odometry;
 
     void addImuCalibrateMenuCallback();
     void addAutotuneMenuCallback();

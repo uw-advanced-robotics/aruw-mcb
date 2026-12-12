@@ -21,6 +21,8 @@
 
 #include "tap/drivers.hpp"
 
+#include "odometry_registry.hpp"
+
 namespace aruwsrc::algorithms::odometry
 {
 // Yep that's all this constructor does, is construct the right getters and pass
@@ -34,6 +36,7 @@ OttoVelocityOdometry2DSubsystem::OttoVelocityOdometry2DSubsystem(
       orientationObserver(turret),
       displacementObserver(chassis)
 {
+    OdometryRegistry::registerSource("Otto Velocity Odometry", this);
 }
 
 void OttoVelocityOdometry2DSubsystem::refresh()
