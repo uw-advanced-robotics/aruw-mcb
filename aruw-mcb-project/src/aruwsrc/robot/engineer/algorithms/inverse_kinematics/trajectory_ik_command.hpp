@@ -21,6 +21,7 @@
 
 #include "tap/architecture/clock.hpp"
 
+#include "aruwsrc/robot/engineer/engineer_trajectory_ik_constants.hpp"
 #include "abstract_ik_command.hpp"
 #include "trajectory_6d.hpp"
 
@@ -53,7 +54,7 @@ public:
     {
     }
 
-    const char* getName() const override { return "Manual IK Command"; }
+    const char* getName() const override { return "Trajectory IK Command"; }
 
     void initialize() override { startTime = tap::arch::clock::getTimeMilliseconds(); }
 

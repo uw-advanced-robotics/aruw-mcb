@@ -23,9 +23,9 @@
 #include "tap/drivers.hpp"
 
 #if defined(PLATFORM_HOSTED) && defined(ENV_UNIT_TESTS)
-#include "aruwsrc/communication/serial/engineer_cv_communication.hpp"
 #include "aruwsrc/mock/control_operator_interface_mock.hpp"
 #include "aruwsrc/mock/oled_display_mock.hpp"
+#include "aruwsrc/mock/vision_coprocessor_mock.hpp"
 #include "aruwsrc/mock/turret_mcb_can_comm_mock.hpp"
 
 #else
@@ -33,9 +33,10 @@
 #include "aruwsrc/communication/mcb-lite/mcb_lite.hpp"
 #include "aruwsrc/communication/rtt/rtt_telemetry.hpp"
 #include "aruwsrc/communication/sensors/imu/ism330/ism330.hpp"
-#include "aruwsrc/communication/serial/engineer_cv_communication.hpp"
+#include "aruwsrc/communication/serial/vision_coprocessor.hpp"
 #include "aruwsrc/control/control_operator_interface.hpp"
 #include "aruwsrc/display/oled_display.hpp"
+#include "aruwsrc/robot/engineer/waypoint_data_packet_injection.hpp"
 #include "aruwsrc/robot/engineer/engineer_control_operator_interface.hpp"
 
 #endif
@@ -54,15 +55,17 @@ public:
         : tap::Drivers(),
           rttTelemetry(this),
           controlOperatorInterface(this),
-          oledDisplay(this, nullptr, nullptr, nullptr, &mcbLite, nullptr, nullptr, &rttTelemetry),
-          engineerCVCommunication(this),
+          visionCoprocessor(this),
+          oledDisplay(this, &visionCoprocessor, nullptr, nullptr, &mcbLite, nullptr, nullptr, &rttTelemetry),
           chassisIsm(),
           mcbLite(this, tap::communication::serial::Uart::Uart7)
     {
+        visionCoprocessor.setTelemetry(&rttTelemetry);
     }
 
 #if defined(PLATFORM_HOSTED) && defined(ENV_UNIT_TESTS)
     testing::NiceMock<mock::ControlOperatorInterfaceMock> controlOperatorInterface;
+    testing::NiceMock<mock::VisionCoprocessorMock> visionCoprocessor;
     testing::NiceMock<mock::OledDisplayMock> oledDisplay;
     serial::EngineerCVCommunication engineerCVCommunication;
 
@@ -72,14 +75,14 @@ public:
 public:
     communication::rtt::RttTelemetry rttTelemetry;
     engineer::EngineerControlOperatorInterface controlOperatorInterface;
+    communication::serial::VisionCoprocessor visionCoprocessor;
     display::OledDisplay oledDisplay;
-    communication::serial::EngineerCVCommunication engineerCVCommunication;
     aruwsrc::communication::sensors::imu::ism330::ISM330 chassisIsm;
     aruwsrc::communication::mcb_lite::MCBLite mcbLite;
 
     void init(const float mainLoopFrequency)
     {
-        engineerCVCommunication.initializeCV();
+        visionCoprocessor.initializeCV();
         oledDisplay.initialize();
         digital.configureInputPullMode(
             tap::gpio::Digital::B,
@@ -110,19 +113,34 @@ public:
 
     void updateIo()
     {
+        visionCoprocessor.updateSerial();
         oledDisplay.updateDisplay();
-        engineerCVCommunication.updateSerial();
         chassisIsm.read();
         mcbLite.updateSerial();
     }
 
     void update()
     {
+        if ((counter + offset) % period == 0) {
+            EngineerWaypointDataFromCoprocessor::injectWaypointDataPacket(visionCoprocessor);
+            offset = rand() % period;
+            times_run++;
+        }
+        counter++;
+
+        visionCoprocessor.sendMessage();
         mcbLite.sendData();
         oledDisplay.updateMenu();
         rttTelemetry.updateTelemetryAsync();
         chassisIsm.periodicIMUUpdate();
     }
+
+private:
+    uint32_t counter = 0;
+    uint32_t offset = 0;
+    uint32_t times_run = 0;
+    static constexpr uint32_t period = 10000; // 20 secs
+
 #endif
 };  // class aruwsrc::EngineerDrivers
 }  // namespace aruwsrc::engineer

@@ -73,6 +73,7 @@
 #include "aruwsrc/robot/engineer/algorithms/engineer_transforms.hpp"
 #include "aruwsrc/robot/engineer/algorithms/inverse_kinematics/manual_ik_command.hpp"
 #include "aruwsrc/robot/engineer/algorithms/inverse_kinematics/trajectory_ik_command.hpp"
+#include "aruwsrc/robot/engineer/algorithms/inverse_kinematics/vision_trajectory_ik_command.hpp"
 #include "aruwsrc/robot/engineer/cube_storage/cube_position_digital_out_command.hpp"
 #include "aruwsrc/robot/engineer/cube_storage/cube_storage_subsystem.hpp"
 #include "aruwsrc/robot/engineer/cube_storage/engineer_cube_storage_constants.hpp"
@@ -851,9 +852,19 @@ inverse_kinematics::TrajectoryIKCommand<25> jointRangeIKTrajectoryCommand(
     chassisFramePitchTurretController,
     jointRangeTrajectory);
 
+inverse_kinematics::VisionTrajectoryIKCommand visionIKTrajectoryCommand(
+    IDENTITY_TRANSFORM,
+    IDENTITY_TRANSFORM,
+    engTurret,
+    extensionSubsystem,
+    wristSubsystem,
+    chassisFrameYawTurretController,
+    chassisFramePitchTurretController,
+    drivers()->visionCoprocessor);
+
 Trigger rightUp =
     TriggerHelpers::switchState(drivers(), Remote::Switch::RIGHT_SWITCH, Remote::SwitchState::UP)
-        .onTrue(&workspaceIKTrajectoryCommand);
+        .onTrue(&visionIKTrajectoryCommand);
 
 // joint control mode
 Trigger rightMid =

@@ -268,6 +268,27 @@ public:
         RobotOrbit data[MAX_NUM_ROBOT_ORBITS];  // Use the nested struct
 
     } modm_packed;
+    struct PoleWaypointData
+    {
+        float x;
+        float y;
+        float z;
+        float nx;
+        float ny;
+        float nz;
+        float tx;
+        float ty;
+        float tz;
+    } modm_packed;
+
+    static constexpr uint8_t MAX_POLE_WAYPOINTS = 32;
+    struct PoleWaypointMessage
+    {
+        uint8_t numWaypoints;
+        uint32_t timestamp;
+        PoleWaypointData waypoints[MAX_POLE_WAYPOINTS];
+    } modm_packed;
+
 
     VisionCoprocessor(tap::Drivers* drivers);
     DISALLOW_COPY_AND_ASSIGN(VisionCoprocessor);
@@ -342,6 +363,8 @@ public:
     }
 
     inline const OdometryData& getLastOdometryData() const { return lastOdometryData; }
+
+    inline const PoleWaypointMessage& getLastPoleWaypointData() const { return lastPoleWaypointData; }
 
     inline uint8_t getLastRobotId() const { return lastRobotId; }
 
@@ -439,6 +462,7 @@ private:
         CV_MESSAGE_TYPES_BULLETS_REMAINING = 14,
         CV_MESSAGE_TYPE_ROBOT_ORBIT = 15,
         CV_MESSAGE_TYPE_ARDUCAM_ARUCO = 17,
+        CV_MESSAGE_TYPE_POLE_WAYPOINTS = 31,
     };
 
     /// Time in ms since last CV aim data was received before deciding CV is offline.
@@ -517,6 +541,8 @@ private:
     uint8_t lastMotionStrategy = 0;
     uint16_t lastBulletsRemaining = 0;
 
+    PoleWaypointMessage lastPoleWaypointData;
+
     // CV online variables.
     /// Timer for determining if serial is offline.
     tap::arch::MilliTimeout cvOfflineTimeout;
@@ -562,6 +588,8 @@ private:
     bool decodeToArucoResetData(const ReceivedSerialMessage& message, ArucoResetData& resetData);
 
     bool decodeToRobotOrbitData(const ReceivedSerialMessage& message);
+
+    bool decodeToPoleWaypointData(const ReceivedSerialMessage& message);
 
     // Current motion strategy for sentry
     bool sentryMotionStrategy[static_cast<uint8_t>(

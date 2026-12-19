@@ -19,7 +19,6 @@
 
 #include "vision_coprocessor.hpp"
 
-#include <algorithm>
 #include <cassert>
 
 #include "tap/algorithms/math_user_utils.hpp"
@@ -163,6 +162,11 @@ void VisionCoprocessor::messageReceiveCallback(const ReceivedSerialMessage& comp
             decodeToRobotOrbitData(completeMessage);
             return;
         }
+        case CV_MESSAGE_TYPE_POLE_WAYPOINTS:
+        {
+            decodeToPoleWaypointData(completeMessage);
+            return;
+        }
         default:
             return;
     }
@@ -276,6 +280,28 @@ bool VisionCoprocessor::decodeToTurretAimData(const ReceivedSerialMessage& messa
             }
         }
     }
+    return true;
+}
+
+bool VisionCoprocessor::decodeToPoleWaypointData(const ReceivedSerialMessage& message)
+{
+    uint16_t dataLength = message.header.dataLength;
+    if (dataLength % sizeof(PoleWaypointData) != 0)
+    {
+        return false;
+    }
+    size_t numWaypoints = dataLength / sizeof(PoleWaypointData);
+    if (numWaypoints > MAX_POLE_WAYPOINTS)
+    {
+        return false;
+    }
+
+    for (size_t i = 0; i < numWaypoints; i++)
+    {
+        memcpy(&lastPoleWaypointData.waypoints[i], &message.data[i * sizeof(PoleWaypointData)], sizeof(PoleWaypointData));
+    }
+    lastPoleWaypointData.numWaypoints = static_cast<uint8_t>(numWaypoints);
+    lastPoleWaypointData.timestamp = tap::arch::clock::getTimeMilliseconds();
     return true;
 }
 
